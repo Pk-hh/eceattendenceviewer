@@ -349,6 +349,49 @@ window.AttendanceDB = {
     return payload;
   },
 
+  // Save or Register Multiple Students in Bulk
+  saveBulkStudents: async function(studentsArray) {
+    const db = await waitForDb(3500);
+    const all = await window.AttendanceDB.getAllStudents();
+
+    for (const s of studentsArray) {
+      if (!s.rollNumber) continue;
+      const roll = s.rollNumber.trim().toUpperCase();
+      const existing = all[roll] || {};
+
+      const academicYear = s.academicYear || existing.academicYear || window.AttendanceDB.inferAcademicYear(roll);
+      const studentName = s.studentName || existing.studentName || "Student";
+      const workingDays = s.workingDays !== undefined ? parseInt(s.workingDays) : (existing.workingDays !== undefined ? existing.workingDays : 0);
+      const presentDays = s.presentDays !== undefined ? parseInt(s.presentDays) : (existing.presentDays !== undefined ? existing.presentDays : 0);
+
+      const payload = {
+        studentName: studentName,
+        rollNumber: roll,
+        academicYear: academicYear,
+        workingDays: workingDays,
+        presentDays: presentDays,
+        attendancePercentage: Math.round(((presentDays || 0) / (workingDays || 1)) * 100),
+        lastUpdated: s.lastUpdated || existing.lastUpdated || new Date().toLocaleDateString('en-GB'),
+        latestMonth: existing.latestMonth || "October 2026",
+        monthlyHistory: existing.monthlyHistory || {}
+      };
+
+      all[roll] = payload;
+      localStorage.setItem(`giits_roll_${roll}`, JSON.stringify(payload));
+
+      if (db) {
+        try {
+          await db.collection(STUDENTS_COLLECTION).doc(roll).set(payload, { merge: true });
+        } catch (e) {
+          console.warn("Firestore bulk student save notice:", e);
+        }
+      }
+    }
+
+    localStorage.setItem("giits_all_records", JSON.stringify(all));
+    return all;
+  },
+
   // Save Bulk Monthly Attendance Batch with Academic Year & Daily Log Generator
   saveMonthlyBatch: async function(monthName, recordsArray, targetYear) {
     const db = await waitForDb(3500);

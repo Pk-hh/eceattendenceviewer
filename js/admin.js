@@ -646,6 +646,140 @@ async function saveDailyAttendanceFromModal() {
 }
 
 // --------------------------------------------------------------------------
+// BULK STUDENT DATA ADDITION MODAL & ENGINE
+// --------------------------------------------------------------------------
+function toggleBulkStudentModal(show) {
+  const modal = document.getElementById("bulkStudentModal");
+  if (!modal) return;
+  if (show) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  } else {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+function openBulkStudentModal() {
+  const yearSelect = document.getElementById("bulkFormAcademicYear");
+  if (yearSelect && currentYearFilter !== "All") {
+    yearSelect.value = currentYearFilter;
+  }
+  toggleBulkStudentModal(true);
+}
+
+function loadSampleBulkStudents() {
+  const ta = document.getElementById("bulkStudentTextArea");
+  if (ta) {
+    ta.value = "23A81A0401, Pradeep Kumar\n23A81A0402, Anitha Sharma\n23A81A0403, Rajesh Varma\n23A81A0404, Sai Krishna\n23A81A0405, Divya Sri";
+    alert("Sample student list loaded into text area!");
+  }
+}
+
+function downloadBulkStudentSampleCSV() {
+  const sample = "RollNumber,StudentName,AcademicYear\n23A81A0401,Pradeep Kumar,4th Year\n23A81A0402,Anitha Sharma,4th Year\n23A81A0403,Rajesh Varma,4th Year";
+  const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "GIITS_ECE_Student_Import_Template.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function parseBulkStudentText(rawText, targetYear, defaultWD, defaultPD) {
+  const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  const students = [];
+
+  for (const line of lines) {
+    const cols = line.split(",").map(c => c.trim());
+    if (cols.length === 0) continue;
+
+    // Skip header line
+    const firstCol = cols[0].toLowerCase();
+    if (firstCol.includes("roll") || firstCol.includes("s.no") || firstCol.includes("student")) continue;
+
+    const rollNumber = cols[0].toUpperCase();
+    let studentName = "Student";
+    let academicYear = targetYear !== "Auto" ? targetYear : window.AttendanceDB.inferAcademicYear(rollNumber);
+    let workingDays = defaultWD;
+    let presentDays = defaultPD;
+
+    if (cols.length >= 5) {
+      studentName = cols[1];
+      academicYear = cols[2];
+      workingDays = parseInt(cols[3]) || defaultWD;
+      presentDays = parseInt(cols[4]) || defaultPD;
+    } else if (cols.length === 4) {
+      studentName = cols[1];
+      if (isNaN(cols[2])) {
+        academicYear = cols[2];
+        workingDays = parseInt(cols[3]) || defaultWD;
+      } else {
+        workingDays = parseInt(cols[2]) || defaultWD;
+        presentDays = parseInt(cols[3]) || defaultPD;
+      }
+    } else if (cols.length === 3) {
+      studentName = cols[1];
+      if (isNaN(cols[2])) {
+        academicYear = cols[2];
+      } else {
+        workingDays = parseInt(cols[2]) || defaultWD;
+      }
+    } else if (cols.length === 2) {
+      studentName = cols[1];
+    }
+
+    if (rollNumber) {
+      students.push({
+        rollNumber,
+        studentName,
+        academicYear,
+        workingDays,
+        presentDays
+      });
+    }
+  }
+
+  return students;
+}
+
+async function submitBulkStudentAddition() {
+  const fileInput = document.getElementById("bulkStudentFileInput");
+  const textArea = document.getElementById("bulkStudentTextArea");
+  const targetYear = document.getElementById("bulkFormAcademicYear").value;
+  const defaultWD = parseInt(document.getElementById("bulkFormWorkingDays").value) || 0;
+  const defaultPD = parseInt(document.getElementById("bulkFormPresentDays").value) || 0;
+
+  let rawContent = "";
+  if (fileInput && fileInput.files && fileInput.files[0]) {
+    rawContent = await fileInput.files[0].text();
+  } else if (textArea && textArea.value.trim().length > 0) {
+    rawContent = textArea.value.trim();
+  } else {
+    alert("Please select a student CSV file or paste student list text.");
+    return;
+  }
+
+  const students = parseBulkStudentText(rawContent, targetYear, defaultWD, defaultPD);
+
+  if (students.length === 0) {
+    alert("No valid student records found in the provided content. Expected format: RollNumber, StudentName");
+    return;
+  }
+
+  if (window.AttendanceDB) {
+    await window.AttendanceDB.saveBulkStudents(students);
+    alert(`Successfully registered/added ${students.length} students into the database!`);
+    if (fileInput) fileInput.value = "";
+    if (textArea) textArea.value = "";
+    toggleBulkStudentModal(false);
+    loadRosterTable();
+  }
+}
+
+// --------------------------------------------------------------------------
 // SINGLE STUDENT MODAL & MONTHLY CSV BATCH
 // --------------------------------------------------------------------------
 function toggleModal(show) {

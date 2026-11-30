@@ -426,10 +426,16 @@
           </p>
         </div>
         
-        <button onclick="openAddModal()" class="w-full sm:w-auto px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl shadow transition flex items-center justify-center gap-1.5">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
-          <span>Add Single Student Record</span>
-        </button>
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button onclick="openBulkStudentModal()" class="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+            <span>Bulk Add Students</span>
+          </button>
+          <button onclick="openAddModal()" class="w-full sm:w-auto px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs rounded-xl shadow transition flex items-center justify-center gap-1.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/></svg>
+            <span>Add Single Student</span>
+          </button>
+        </div>
       </div>
 
       <!-- ACADEMIC YEAR FILTER TABS -->
@@ -582,6 +588,97 @@
           <button type="button" onclick="toggleDailyModal(false)" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition">Cancel</button>
           <button type="button" onclick="saveDailyAttendanceFromModal()" class="px-4 py-2 text-xs font-black bg-[#0b192e] text-white rounded-xl shadow hover:bg-slate-900 transition">Save Daily Changes</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BULK STUDENT DATA ADDITION MODAL -->
+  <div id="bulkStudentModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="portal-card max-w-xl w-full p-6 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-shrink-0">
+        <div>
+          <h3 class="font-extrabold text-[#0b192e] text-base flex items-center gap-2">
+            <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
+            Bulk Student Data Addition &amp; Enrollment
+          </h3>
+          <p class="text-xs text-slate-500 font-medium">Register multiple student profiles into the database at once.</p>
+        </div>
+        <button onclick="toggleBulkStudentModal(false)" class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
+      </div>
+
+      <div class="space-y-4 overflow-y-auto pr-1 flex-grow">
+        <!-- TARGET ACADEMIC YEAR & INITIAL METRICS -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1">TARGET YEAR</label>
+            <select id="bulkFormAcademicYear" class="portal-input font-bold text-slate-800 text-xs py-2">
+              <option value="Auto" selected>Auto-Detect from Roll</option>
+              <option value="1st Year">1st Year (I B.Tech)</option>
+              <option value="2nd Year">2nd Year (II B.Tech)</option>
+              <option value="3rd Year">3rd Year (III B.Tech)</option>
+              <option value="4th Year">4th Year (IV B.Tech)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1">INITIAL WORKING DAYS</label>
+            <input type="number" id="bulkFormWorkingDays" class="portal-input font-bold text-xs py-2" value="0" min="0">
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1">INITIAL DAYS PRESENT</label>
+            <input type="number" id="bulkFormPresentDays" class="portal-input font-bold text-xs py-2" value="0" min="0">
+          </div>
+        </div>
+
+        <!-- TEMPLATE & SAMPLE ACTIONS -->
+        <div class="p-3 bg-slate-900 rounded-2xl text-white space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-amber-400 font-bold uppercase tracking-wider text-[10px]">ACCEPTED FORMATS:</span>
+            <div class="space-x-1">
+              <button type="button" onclick="loadSampleBulkStudents()" class="px-2 py-0.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded text-[10px]">
+                📋 Load Sample List
+              </button>
+              <button type="button" onclick="downloadBulkStudentSampleCSV()" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold rounded text-[10px] border border-slate-700">
+                📥 Download Template
+              </button>
+            </div>
+          </div>
+          <div class="font-mono text-[11px] text-slate-300 space-y-0.5 bg-slate-950/80 p-2.5 rounded-xl border border-slate-800">
+            <div>// Format A: RollNumber, StudentName</div>
+            <div>// Format B: RollNumber, StudentName, AcademicYear</div>
+            <div class="text-emerald-400">23A81A0401, Pradeep Kumar</div>
+            <div class="text-emerald-400">23A81A0402, Anitha Sharma, 4th Year</div>
+            <div class="text-emerald-400">23A81A0403, Rajesh Varma</div>
+          </div>
+        </div>
+
+        <!-- INPUT METHODS -->
+        <div class="space-y-3">
+          <!-- OPTION A: CSV FILE -->
+          <div class="p-3 rounded-2xl border border-slate-200 bg-white space-y-1.5">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+              Option A: Choose Student CSV File
+            </span>
+            <input type="file" id="bulkStudentFileInput" accept=".csv,.txt" class="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+          </div>
+
+          <!-- OPTION B: PASTE STUDENT LIST -->
+          <div class="p-3 rounded-2xl border border-slate-200 bg-white space-y-1.5">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              Option B: Paste Tabular Student List (CSV or Text)
+            </span>
+            <textarea id="bulkStudentTextArea" rows="4" class="portal-input font-mono text-xs" placeholder="RollNumber, StudentName&#10;23A81A0401, Pradeep Kumar&#10;23A81A0402, Anitha Sharma"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 flex justify-end space-x-2 border-t border-slate-100 flex-shrink-0">
+        <button type="button" onclick="toggleBulkStudentModal(false)" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition">Cancel</button>
+        <button type="button" onclick="submitBulkStudentAddition()" class="px-4 py-2 text-xs font-black bg-blue-600 hover:bg-blue-500 text-white rounded-xl shadow transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          <span>Register Students in Bulk</span>
+        </button>
       </div>
     </div>
   </div>
