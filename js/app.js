@@ -235,8 +235,21 @@ function renderStudentView(data, rollNumber) {
   renderMonthlyBreakdown(data.monthlyHistory);
 }
 
+const ACADEMIC_SEMESTER_ORDER = [
+  "October 2026",
+  "November 2026",
+  "December 2026",
+  "January 2027",
+  "February 2027",
+  "March 2027",
+  "April 2027"
+];
+
 function parseMonthDate(monthStr) {
   if (!monthStr) return 0;
+  const idx = ACADEMIC_SEMESTER_ORDER.indexOf(monthStr.trim());
+  if (idx !== -1) return idx;
+
   const timestamp = Date.parse(monthStr);
   if (!isNaN(timestamp)) return timestamp;
 
@@ -271,10 +284,16 @@ function renderMonthlyBreakdown(history) {
     return;
   }
 
-  // Sort monthly breakdown entries chronologically by month/year (e.g. July 2026 -> August 2026 -> September 2026)
-  const entries = Object.entries(history).sort((a, b) => {
-    return parseMonthDate(a[0]) - parseMonthDate(b[0]);
-  });
+  // Filter out any obsolete/pre-October 2026 months and sort strictly in semester chronological order:
+  // October 2026 -> November 2026 -> December 2026 -> January 2027 -> February 2027 -> March 2027 -> April 2027
+  const entries = Object.entries(history)
+    .filter(([month]) => ACADEMIC_SEMESTER_ORDER.includes(month.trim()))
+    .sort((a, b) => ACADEMIC_SEMESTER_ORDER.indexOf(a[0].trim()) - ACADEMIC_SEMESTER_ORDER.indexOf(b[0].trim()));
+
+  if (entries.length === 0) {
+    container.innerHTML = "";
+    return;
+  }
 
   container.innerHTML = `
     <div class="space-y-3 mt-3">

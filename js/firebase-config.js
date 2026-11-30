@@ -164,6 +164,66 @@ function parseDateInfo(dateInput) {
   };
 }
 
+// Canonical list of active semester months (October 2026 to April 2027)
+const SEMESTER_VALID_MONTHS = [
+  "October 2026",
+  "November 2026",
+  "December 2026",
+  "January 2027",
+  "February 2027",
+  "March 2027",
+  "April 2027"
+];
+
+// Sanitize student record to retain only October 2026 - April 2027 months and recalculate totals
+function sanitizeSemesterRecord(data) {
+  if (!data) return data;
+  if (!data.academicYear && data.rollNumber) {
+    data.academicYear = window.AttendanceDB ? window.AttendanceDB.inferAcademicYear(data.rollNumber) : "2nd Year";
+  }
+
+  if (data.monthlyHistory && typeof data.monthlyHistory === "object") {
+    let hasObsolete = false;
+    const cleanedHistory = {};
+    let totalW = 0;
+    let totalP = 0;
+
+    for (const k of Object.keys(data.monthlyHistory)) {
+      if (!SEMESTER_VALID_MONTHS.includes(k)) {
+        hasObsolete = true;
+      }
+    }
+
+    SEMESTER_VALID_MONTHS.forEach(m => {
+      if (data.monthlyHistory[m]) {
+        cleanedHistory[m] = data.monthlyHistory[m];
+        totalW += (parseInt(data.monthlyHistory[m].workingDays) || 0);
+        totalP += (parseInt(data.monthlyHistory[m].presentDays) || 0);
+      }
+    });
+
+    if (hasObsolete) {
+      data.monthlyHistory = cleanedHistory;
+      if (Object.keys(cleanedHistory).length > 0) {
+        data.workingDays = totalW;
+        data.presentDays = totalP;
+        data.attendancePercentage = totalW > 0 ? Math.round((totalP / totalW) * 100) : 0;
+      }
+    }
+  }
+
+  if (!data.latestMonth || !SEMESTER_VALID_MONTHS.includes(data.latestMonth)) {
+    if (data.monthlyHistory) {
+      const activeKeys = SEMESTER_VALID_MONTHS.filter(m => data.monthlyHistory[m]);
+      data.latestMonth = activeKeys[activeKeys.length - 1] || "October 2026";
+    } else {
+      data.latestMonth = "October 2026";
+    }
+  }
+
+  return data;
+}
+
 window.AttendanceDB = {
   // Infer Academic Year from JNTU/GIITS Roll Number format
   inferAcademicYear: function(rollNumber) {
@@ -241,7 +301,7 @@ window.AttendanceDB = {
     let cached = null;
     const stored = localStorage.getItem(`giits_roll_${roll}`);
     if (stored) {
-      try { cached = JSON.parse(stored); } catch (e) {}
+      try { cached = sanitizeSemesterRecord(JSON.parse(stored)); } catch (e) {}
     }
 
     const db = await waitForDb(3500);
@@ -252,7 +312,7 @@ window.AttendanceDB = {
         const docSnap = await docRef.get();
 
         if (docSnap.exists) {
-          const data = docSnap.data();
+          const data = sanitizeSemesterRecord(docSnap.data());
           if (!data.academicYear) {
             data.academicYear = window.AttendanceDB.inferAcademicYear(roll);
           }
@@ -280,7 +340,7 @@ window.AttendanceDB = {
         const snapshot = await db.collection(STUDENTS_COLLECTION).get();
         snapshot.forEach(doc => {
           if (doc.id.startsWith("_")) return; // Skip internal settings docs
-          const data = doc.data();
+          const data = sanitizeSemesterRecord(doc.data());
           if (!data.academicYear) {
             data.academicYear = window.AttendanceDB.inferAcademicYear(doc.id);
           }
@@ -303,13 +363,72 @@ window.AttendanceDB = {
         const parsed = JSON.parse(stored);
         Object.keys(parsed).forEach(k => {
           if (k.startsWith("_")) delete parsed[k];
-          else if (!parsed[k].academicYear) parsed[k].academicYear = window.AttendanceDB.inferAcademicYear(k);
+          else {
+            parsed[k] = sanitizeSemesterRecord(parsed[k]);
+            if (!parsed[k].academicYear) parsed[k].academicYear = window.AttendanceDB.inferAcademicYear(k);
+          }
         });
         return parsed;
       } catch (e) {}
     }
 
     return {};
+  },
+
+  // Purge Pre-October 2026 months across all students in Firestore & LocalStorage
+  purgeOldSemesterMonths: async function() {
+    const db = await waitForDb(3500);
+    const all = await window.AttendanceDB.getAllStudents();
+    let updatedCount = 0;
+
+    for (const [roll, student] of Object.entries(all)) {
+      if (roll.startsWith("_")) continue;
+      let hadOld = false;
+      const cleanedHistory = {};
+      let totalW = 0;
+      let totalP = 0;
+
+      if (student.monthlyHistory && typeof student.monthlyHistory === "object") {
+        for (const k of Object.keys(student.monthlyHistory)) {
+          if (!SEMESTER_VALID_MONTHS.includes(k)) {
+            hadOld = true;
+          }
+        }
+
+        SEMESTER_VALID_MONTHS.forEach(m => {
+          if (student.monthlyHistory[m]) {
+            cleanedHistory[m] = student.monthlyHistory[m];
+            totalW += (parseInt(student.monthlyHistory[m].workingDays) || 0);
+            totalP += (parseInt(student.monthlyHistory[m].presentDays) || 0);
+          }
+        });
+
+        if (hadOld) {
+          student.monthlyHistory = cleanedHistory;
+          student.workingDays = totalW;
+          student.presentDays = totalP;
+          student.attendancePercentage = totalW > 0 ? Math.round((totalP / totalW) * 100) : 0;
+          const availableMonths = SEMESTER_VALID_MONTHS.filter(m => cleanedHistory[m]);
+          student.latestMonth = availableMonths[availableMonths.length - 1] || "October 2026";
+          updatedCount++;
+
+          // Update local storage
+          localStorage.setItem(`giits_roll_${roll}`, JSON.stringify(student));
+
+          // Update Firestore
+          if (db) {
+            try {
+              await db.collection(STUDENTS_COLLECTION).doc(roll).set(student, { merge: true });
+            } catch (err) {
+              console.warn("Purge firestore error for " + roll, err);
+            }
+          }
+        }
+      }
+    }
+
+    localStorage.setItem("giits_all_records", JSON.stringify(all));
+    return updatedCount;
   },
 
   // Save or update student record in Firestore & Local Storage

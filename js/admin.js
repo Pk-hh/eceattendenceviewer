@@ -525,25 +525,31 @@ async function openDailyModal(rollNumber) {
 
   document.getElementById("dailyModalSubtitle").textContent = `Student: ${student.rollNumber} (${student.studentName}) — ${student.academicYear || window.AttendanceDB.inferAcademicYear(student.rollNumber)}`;
 
-  // Populate Month Dropdown
+  // Populate Month Dropdown with active semester months (October 2026 - April 2027)
   const monthSelect = document.getElementById("dailyMonthSelect");
   monthSelect.innerHTML = "";
 
-  const months = ["October 2026", "September 2026", "August 2026", "July 2026", "June 2026", "May 2026"];
-  const existingMonths = Object.keys(student.monthlyHistory || {});
+  const semesterMonths = [
+    "October 2026",
+    "November 2026",
+    "December 2026",
+    "January 2027",
+    "February 2027",
+    "March 2027",
+    "April 2027"
+  ];
 
-  const combinedMonths = Array.from(new Set([...existingMonths, ...months]));
-  combinedMonths.forEach(m => {
+  semesterMonths.forEach(m => {
     const opt = document.createElement("option");
     opt.value = m;
     opt.textContent = m;
     monthSelect.appendChild(opt);
   });
 
-  if (student.latestMonth && combinedMonths.includes(student.latestMonth)) {
+  if (student.latestMonth && semesterMonths.includes(student.latestMonth)) {
     monthSelect.value = student.latestMonth;
   } else {
-    monthSelect.value = combinedMonths[0];
+    monthSelect.value = semesterMonths[0];
   }
 
   activeDailyMonth = monthSelect.value;
@@ -897,6 +903,24 @@ function parseCSVContent(csvText, monthWorkingDays) {
   }
 
   return parsedRecords;
+}
+
+// Purge Obsolete Pre-October 2026 Months Across All Students
+async function purgeObsoleteMonths() {
+  const confirmed = confirm(
+    "Are you sure you want to purge all pre-October 2026 months across all student records in the database?\n\nOnly October 2026 to April 2027 will be retained, and cumulative attendance totals will be recalculated."
+  );
+  if (!confirmed) return;
+
+  if (window.AttendanceDB && window.AttendanceDB.purgeOldSemesterMonths) {
+    try {
+      const count = await window.AttendanceDB.purgeOldSemesterMonths();
+      alert(`Academic semester cleanup complete! Cleaned records for ${count} students. Only October 2026 to April 2027 are active.`);
+      loadRosterTable();
+    } catch (err) {
+      alert("Error purging obsolete records: " + err.message);
+    }
+  }
 }
 
 // --------------------------------------------------------------------------
