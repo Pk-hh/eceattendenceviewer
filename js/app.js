@@ -430,21 +430,40 @@ function printMonthDailyLog(monthName) {
   const s = window.currentStudentData;
   const history = s.monthlyHistory || {};
   const mData = history[monthName] || {};
+
+  let recs = mData.dailyRecords;
+  if (!recs || recs.length === 0) {
+    const w = mData.workingDays !== undefined ? mData.workingDays : (s.workingDays || 24);
+    const p = mData.presentDays !== undefined ? mData.presentDays : (s.presentDays || 20);
+    recs = window.AttendanceDB.generateMonthDailyRecords(monthName, w, p);
+  }
+
   if (window.AttendanceDB && window.AttendanceDB.printStudentDailyReport) {
-    window.AttendanceDB.printStudentDailyReport(s, monthName, mData.dailyRecords);
+    window.AttendanceDB.printStudentDailyReport(s, monthName, recs);
   }
 }
 
+// Full Real-time Print for Active Student
 function printActiveStudentDailyLog() {
   if (!window.currentStudentData) {
     alert("Student record is still loading. Please wait a moment.");
     return;
   }
-  const s = window.currentStudentData;
-  const history = s.monthlyHistory || {};
-  const activeMonths = Object.keys(history).filter(m => ACADEMIC_SEMESTER_ORDER.includes(m.trim()));
-  const targetMonth = (s.latestMonth && activeMonths.includes(s.latestMonth)) ? s.latestMonth : (activeMonths[0] || "October 2026");
-  printMonthDailyLog(targetMonth);
+
+  // 1. Expand all monthly day-to-day panels on the live page so every date is open
+  const allPanels = document.querySelectorAll("[id^='dayPanel-']");
+  allPanels.forEach(panel => {
+    panel.classList.remove("hidden");
+    panel.style.display = "block";
+  });
+
+  const chevrons = document.querySelectorAll("[id^='chevron-']");
+  chevrons.forEach(ch => ch.classList.add("rotate-180"));
+
+  // 2. Trigger native browser print for full real-time screen fidelity
+  setTimeout(() => {
+    window.print();
+  }, 120);
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

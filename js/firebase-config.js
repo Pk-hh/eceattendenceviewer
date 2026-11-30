@@ -880,15 +880,15 @@ window.AttendanceDB = {
       if (mHist.dailyRecords && mHist.dailyRecords.length > 0) {
         recs = mHist.dailyRecords;
       } else {
-        const wDays = mHist.workingDays || student.workingDays || 24;
+        const wDays = mHist.workingDays !== undefined ? mHist.workingDays : (student.workingDays || 24);
         const pDays = mHist.presentDays !== undefined ? mHist.presentDays : (student.presentDays || 20);
         recs = window.AttendanceDB.generateMonthDailyRecords(month, wDays, pDays);
       }
     }
 
-    const totalWorking = recs.length;
-    const totalPresent = recs.filter(r => r.status === "Present").length;
-    const totalAbsent = totalWorking - totalPresent;
+    const totalWorking = recs.length > 0 ? recs.length : (student.workingDays || 0);
+    const totalPresent = recs.length > 0 ? recs.filter(r => r.status === "Present").length : (student.presentDays || 0);
+    const totalAbsent = Math.max(0, totalWorking - totalPresent);
     const percentage = totalWorking > 0 ? ((totalPresent / totalWorking) * 100).toFixed(1) : "0.0";
 
     let remark = "SATISFACTORY (ELIGIBLE)";
@@ -901,11 +901,6 @@ window.AttendanceDB = {
       remarkColor = "#b45309";
     }
 
-    // Split records into 2 parallel columns so all dates fit on 1 single A4 page
-    const mid = Math.ceil(recs.length / 2);
-    const col1 = recs.slice(0, mid);
-    const col2 = recs.slice(mid);
-
     const makeRows = (items, startIdx) => {
       return items.map((r, i) => {
         const isP = r.status === "Present";
@@ -914,10 +909,10 @@ window.AttendanceDB = {
           : "background-color: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3;";
         return `
           <tr style="background-color: ${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
-            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${startIdx + i + 1}</td>
-            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${r.date}</td>
-            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; color: #475569; font-weight: 600;">${r.day}</td>
-            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">
+            <td style="padding: 5px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${startIdx + i + 1}</td>
+            <td style="padding: 5px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${r.date}</td>
+            <td style="padding: 5px 6px; border: 1px solid #cbd5e1; color: #475569; font-weight: 600;">${r.day}</td>
+            <td style="padding: 5px 6px; border: 1px solid #cbd5e1; text-align: center;">
               <span style="display: inline-block; padding: 2px 7px; border-radius: 4px; font-weight: 800; font-size: 10px; ${badgeStyle}">
                 ${isP ? '✓ PRESENT' : '✗ ABSENT'}
               </span>
@@ -927,218 +922,37 @@ window.AttendanceDB = {
       }).join("");
     };
 
-    const printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Daily Attendance Sheet - ${student.rollNumber} - ${month}</title>
-        <style>
-          @page { size: A4 portrait; margin: 10mm 12mm; }
-          * { box-sizing: border-box; }
-          body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-            color: #0b192e;
-            background: #ffffff;
-            margin: 0;
-            padding: 8px;
-            font-size: 11px;
-            line-height: 1.35;
-          }
-          .header-container {
-            text-align: center;
-            border-bottom: 2.5px solid #0b192e;
-            padding-bottom: 8px;
-            margin-bottom: 10px;
-          }
-          .inst-title {
-            font-size: 15px;
-            font-weight: 900;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: #0b192e;
-            margin: 0;
-          }
-          .inst-affil {
-            font-size: 10px;
-            color: #475569;
-            font-weight: 600;
-            margin: 2px 0 0 0;
-          }
-          .dept-title {
-            font-size: 11px;
-            font-weight: 800;
-            color: #1e3a8a;
-            margin: 4px 0 0 0;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-          }
-          .doc-badge {
-            display: inline-block;
-            margin-top: 6px;
-            background: #0b192e;
-            color: #ffffff;
-            font-size: 10.5px;
-            font-weight: 800;
-            padding: 3px 12px;
-            border-radius: 20px;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
-          }
-          .meta-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 8px;
-          }
-          .meta-table td {
-            padding: 4px 8px;
-            border: 1px solid #cbd5e1;
-            font-size: 11px;
-          }
-          .meta-label {
-            font-weight: 800;
-            background: #f1f5f9;
-            color: #334155;
-            width: 20%;
-            text-transform: uppercase;
-            font-size: 10px;
-          }
-          .meta-val {
-            font-weight: 800;
-            color: #0f172a;
-          }
-          .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(4, 1fr);
-            gap: 6px;
-            margin-bottom: 10px;
-          }
-          .stat-box {
-            padding: 6px;
-            border: 1px solid #cbd5e1;
-            border-radius: 6px;
-            background: #f8fafc;
-            text-align: center;
-          }
-          .stat-box-label {
-            font-size: 9px;
-            font-weight: 800;
-            text-transform: uppercase;
-            color: #64748b;
-          }
-          .stat-box-val {
-            font-size: 14px;
-            font-weight: 900;
-            margin-top: 1px;
-          }
-          .tables-flex {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 12px;
-          }
-          .col-table-wrap {
-            flex: 1;
-          }
-          table.daily-table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 10.5px;
-          }
-          table.daily-table th {
-            background-color: #0b192e;
-            color: #ffffff;
-            font-weight: 800;
-            padding: 4px 6px;
-            font-size: 9.5px;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-          }
-          .sig-container {
-            display: flex;
-            justify-content: space-between;
-            margin-top: 30px;
-            padding-top: 6px;
-          }
-          .sig-item {
-            width: 28%;
-            text-align: center;
-            border-top: 1.5px solid #334155;
-            padding-top: 4px;
-            font-size: 10.5px;
-            font-weight: 800;
-            color: #1e293b;
-          }
-          .footer-meta {
-            text-align: center;
-            font-size: 9px;
-            color: #64748b;
-            margin-top: 12px;
-            border-top: 1px dashed #e2e8f0;
-            padding-top: 4px;
-          }
-          @media print {
-            body { padding: 0; }
-            .no-print { display: none !important; }
-          }
-        </style>
-      </head>
-      <body>
-        <div class="header-container">
-          <h1 class="inst-title">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
-          <p class="inst-affil">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
-          <p style="font-size: 9.5px; color: #64748b; margin: 1px 0 0 0;">Gonnavanipalem, Parwada Mandal, Anakapalli – 530 053</p>
-          <div class="dept-title">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
-          <div class="doc-badge">OFFICIAL DAY-TO-DAY ATTENDANCE STATEMENT</div>
-        </div>
-
-        <table class="meta-table">
-          <tr>
-            <td class="meta-label">STUDENT NAME</td>
-            <td class="meta-val">${student.studentName || 'N/A'}</td>
-            <td class="meta-label">ROLL NUMBER</td>
-            <td class="meta-val" style="font-family: monospace;">${student.rollNumber || 'N/A'}</td>
-          </tr>
-          <tr>
-            <td class="meta-label">ACADEMIC YEAR</td>
-            <td class="meta-val">${student.academicYear || window.AttendanceDB.inferAcademicYear(student.rollNumber)}</td>
-            <td class="meta-label">ATTENDANCE MONTH</td>
-            <td class="meta-val" style="color: #1e3a8a;">${month}</td>
-          </tr>
+    let tablesHtml = "";
+    if (recs.length <= 15) {
+      tablesHtml = `
+        <table style="width: 100%; border-collapse: collapse; font-size: 10.5px; margin-bottom: 12px;">
+          <thead>
+            <tr style="background-color: #0b192e; color: #ffffff;">
+              <th style="padding: 5px 6px; text-align: center; width: 10%;">#</th>
+              <th style="padding: 5px 6px; text-align: left; width: 35%;">DATE</th>
+              <th style="padding: 5px 6px; text-align: left; width: 25%;">DAY OF WEEK</th>
+              <th style="padding: 5px 6px; text-align: center; width: 30%;">ATTENDANCE STATUS</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${makeRows(recs, 0)}
+          </tbody>
         </table>
-
-        <div class="summary-grid">
-          <div class="stat-box">
-            <div class="stat-box-label">WORKING DAYS</div>
-            <div class="stat-box-val text-slate-800">${totalWorking}</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-box-label">DAYS PRESENT</div>
-            <div class="stat-box-val" style="color: #15803d;">${totalPresent}</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-box-label">DAYS ABSENT</div>
-            <div class="stat-box-val" style="color: #b91c1c;">${totalAbsent}</div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-box-label">ATTENDANCE %</div>
-            <div class="stat-box-val" style="color: ${remarkColor};">${percentage}%</div>
-          </div>
-        </div>
-
-        <div style="margin-bottom: 6px; font-size: 10.5px; font-weight: 800; color: #334155; display: flex; justify-content: space-between;">
-          <span>DAY-TO-DAY LOG DETAILS (${month}):</span>
-          <span style="color: ${remarkColor};">STATUS: ${remark}</span>
-        </div>
-
-        <div class="tables-flex">
-          <div class="col-table-wrap">
-            <table class="daily-table">
+      `;
+    } else {
+      const mid = Math.ceil(recs.length / 2);
+      const col1 = recs.slice(0, mid);
+      const col2 = recs.slice(mid);
+      tablesHtml = `
+        <div style="display: flex; gap: 10px; margin-bottom: 12px;">
+          <div style="flex: 1;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
               <thead>
-                <tr>
-                  <th style="width: 10%;">#</th>
-                  <th style="width: 38%;">DATE</th>
-                  <th style="width: 24%;">DAY</th>
-                  <th style="width: 28%; text-align: center;">STATUS</th>
+                <tr style="background-color: #0b192e; color: #ffffff;">
+                  <th style="padding: 5px 6px; text-align: center; width: 10%;">#</th>
+                  <th style="padding: 5px 6px; text-align: left; width: 38%;">DATE</th>
+                  <th style="padding: 5px 6px; text-align: left; width: 24%;">DAY</th>
+                  <th style="padding: 5px 6px; text-align: center; width: 28%;">STATUS</th>
                 </tr>
               </thead>
               <tbody>
@@ -1146,15 +960,14 @@ window.AttendanceDB = {
               </tbody>
             </table>
           </div>
-
-          <div class="col-table-wrap">
-            <table class="daily-table">
+          <div style="flex: 1;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
               <thead>
-                <tr>
-                  <th style="width: 10%;">#</th>
-                  <th style="width: 38%;">DATE</th>
-                  <th style="width: 24%;">DAY</th>
-                  <th style="width: 28%; text-align: center;">STATUS</th>
+                <tr style="background-color: #0b192e; color: #ffffff;">
+                  <th style="padding: 5px 6px; text-align: center; width: 10%;">#</th>
+                  <th style="padding: 5px 6px; text-align: left; width: 38%;">DATE</th>
+                  <th style="padding: 5px 6px; text-align: left; width: 24%;">DAY</th>
+                  <th style="padding: 5px 6px; text-align: center; width: 28%;">STATUS</th>
                 </tr>
               </thead>
               <tbody>
@@ -1163,41 +976,102 @@ window.AttendanceDB = {
             </table>
           </div>
         </div>
+      `;
+    }
 
-        <div class="sig-container">
-          <div class="sig-item">Student Signature</div>
-          <div class="sig-item">Faculty In-Charge / Mentor</div>
-          <div class="sig-item">Head of Department (ECE)</div>
+    const printHtml = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0b192e; background: #ffffff; padding: 12px; font-size: 11px; line-height: 1.35; max-width: 800px; margin: 0 auto;">
+        <div style="text-align: center; border-bottom: 2.5px solid #0b192e; padding-bottom: 8px; margin-bottom: 10px;">
+          <h1 style="font-size: 15px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.5px; color: #0b192e; margin: 0;">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
+          <p style="font-size: 10px; color: #475569; font-weight: 600; margin: 2px 0 0 0;">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
+          <p style="font-size: 9.5px; color: #64748b; margin: 1px 0 0 0;">Gonnavanipalem, Parwada Mandal, Anakapalli – 530 053</p>
+          <div style="font-size: 11px; font-weight: 800; color: #1e3a8a; margin: 4px 0 0 0; text-transform: uppercase; letter-spacing: 0.3px;">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
+          <div style="display: inline-block; margin-top: 6px; background: #0b192e; color: #ffffff; font-size: 10.5px; font-weight: 800; padding: 3px 14px; border-radius: 20px; letter-spacing: 0.5px; text-transform: uppercase;">OFFICIAL DAY-TO-DAY ATTENDANCE STATEMENT</div>
         </div>
 
-        <div class="footer-meta">
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 8px;">
+          <tr>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; background: #f1f5f9; color: #334155; width: 20%; text-transform: uppercase; font-size: 10px;">STUDENT NAME</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a;">${student.studentName || 'Student Name'}</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; background: #f1f5f9; color: #334155; width: 20%; text-transform: uppercase; font-size: 10px;">ROLL NUMBER</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a; font-family: monospace;">${student.rollNumber || 'N/A'}</td>
+          </tr>
+          <tr>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; background: #f1f5f9; color: #334155; width: 20%; text-transform: uppercase; font-size: 10px;">ACADEMIC YEAR</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a;">${student.academicYear || (window.AttendanceDB ? window.AttendanceDB.inferAcademicYear(student.rollNumber) : '4th Year')}</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; background: #f1f5f9; color: #334155; width: 20%; text-transform: uppercase; font-size: 10px;">ATTENDANCE MONTH</td>
+            <td style="padding: 5px 8px; border: 1px solid #cbd5e1; font-weight: 800; color: #1e3a8a;">${month}</td>
+          </tr>
+        </table>
+
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px;">
+          <div style="padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; text-align: center;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #64748b;">WORKING DAYS</div>
+            <div style="font-size: 14px; font-weight: 900; margin-top: 1px; color: #0b192e;">${totalWorking}</div>
+          </div>
+          <div style="padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; text-align: center;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #64748b;">DAYS PRESENT</div>
+            <div style="font-size: 14px; font-weight: 900; margin-top: 1px; color: #15803d;">${totalPresent}</div>
+          </div>
+          <div style="padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; text-align: center;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #64748b;">DAYS ABSENT</div>
+            <div style="font-size: 14px; font-weight: 900; margin-top: 1px; color: #b91c1c;">${totalAbsent}</div>
+          </div>
+          <div style="padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; text-align: center;">
+            <div style="font-size: 9px; font-weight: 800; text-transform: uppercase; color: #64748b;">ATTENDANCE %</div>
+            <div style="font-size: 14px; font-weight: 900; margin-top: 1px; color: ${remarkColor};">${percentage}%</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 6px; font-size: 10.5px; font-weight: 800; color: #334155; display: flex; justify-content: space-between;">
+          <span>DAY-TO-DAY LOG DETAILS (${month}):</span>
+          <span style="color: ${remarkColor};">STATUS: ${remark}</span>
+        </div>
+
+        ${tablesHtml}
+
+        <div style="display: flex; justify-content: space-between; margin-top: 28px; padding-top: 6px;">
+          <div style="width: 28%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-size: 10.5px; font-weight: 800; color: #1e293b;">Student Signature</div>
+          <div style="width: 28%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-size: 10.5px; font-weight: 800; color: #1e293b;">Faculty In-Charge / Mentor</div>
+          <div style="width: 28%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-size: 10.5px; font-weight: 800; color: #1e293b;">Head of Department (ECE)</div>
+        </div>
+
+        <div style="text-align: center; font-size: 9px; color: #64748b; margin-top: 12px; border-top: 1px dashed #e2e8f0; padding-top: 4px;">
           GIITS Examination &amp; Attendance Portal • Computer Generated Official Record Sheet • Printed on: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
         </div>
-      </body>
-      </html>
+      </div>
     `;
 
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    document.body.appendChild(iframe);
+    // Universal In-Page Overlay Print (100% reliable on Android, iOS, Windows, Mac)
+    let overlay = document.getElementById("printReportOverlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "printReportOverlay";
+      document.body.appendChild(overlay);
+    }
 
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(printHtml);
-    doc.close();
+    overlay.innerHTML = `
+      <div class="no-print" style="position: fixed; top: 0; left: 0; right: 0; z-index: 999999; background: #0b192e; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,0.4); font-family: sans-serif;">
+        <span style="font-weight: 800; font-size: 13px;">Official Attendance Sheet: ${student.rollNumber} (${month})</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" onclick="window.print()" style="background: #2563eb; color: #fff; border: 0; padding: 8px 16px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer;">🖨️ Print / Save PDF</button>
+          <button type="button" onclick="document.getElementById('printReportOverlay').style.display='none'" style="background: #475569; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer;">✕ Close</button>
+        </div>
+      </div>
+      <div class="print-document-content" style="padding-top: 55px; background: #ffffff; min-height: 100vh;">
+        ${printHtml}
+      </div>
+    `;
+    overlay.style.position = "fixed";
+    overlay.style.inset = "0";
+    overlay.style.zIndex = "99999";
+    overlay.style.background = "#ffffff";
+    overlay.style.overflowY = "auto";
+    overlay.style.display = "block";
 
     setTimeout(() => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-      setTimeout(() => {
-        if (iframe.parentNode) document.body.removeChild(iframe);
-      }, 1500);
-    }, 300);
+      window.print();
+    }, 200);
   },
 
   // Official Printable Report for Whole-Class Particular Date Attendance
@@ -1217,11 +1091,11 @@ window.AttendanceDB = {
       const isP = s.status === "Present";
       return `
         <tr style="background-color: ${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
-          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${i + 1}</td>
-          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${s.rollNumber}</td>
-          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 700;">${s.studentName || 'Student'}</td>
-          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">${s.academicYear || ''}</td>
-          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">
+          <td style="padding: 5px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${i + 1}</td>
+          <td style="padding: 5px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${s.rollNumber}</td>
+          <td style="padding: 5px 6px; border: 1px solid #cbd5e1; font-weight: 700;">${s.studentName || 'Student'}</td>
+          <td style="padding: 5px 6px; border: 1px solid #cbd5e1; text-align: center;">${s.academicYear || ''}</td>
+          <td style="padding: 5px 6px; border: 1px solid #cbd5e1; text-align: center;">
             <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px; ${
               isP ? 'background-color: #dcfce7; color: #166534;' : 'background-color: #ffe4e6; color: #9f1239;'
             }">
@@ -1233,83 +1107,70 @@ window.AttendanceDB = {
     }).join("");
 
     const printHtml = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Date Attendance Sheet - ${dateStr}</title>
-        <style>
-          @page { size: A4 portrait; margin: 10mm 12mm; }
-          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0b192e; margin: 0; padding: 10px; font-size: 11px; }
-          .header-container { text-align: center; border-bottom: 2px solid #0b192e; padding-bottom: 8px; margin-bottom: 10px; }
-          .inst-title { font-size: 15px; font-weight: 900; text-transform: uppercase; color: #0b192e; margin: 0; }
-          .dept-title { font-size: 11px; font-weight: 800; color: #1e3a8a; margin: 3px 0 0 0; text-transform: uppercase; }
-          .doc-badge { display: inline-block; margin-top: 5px; background: #0b192e; color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 10px; border-radius: 12px; }
-          .summary-bar { display: flex; justify-content: space-between; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-weight: 800; margin-bottom: 10px; }
-          table { width: 100%; border-collapse: collapse; font-size: 11px; }
-          th { background: #0b192e; color: #fff; padding: 5px; font-size: 10px; text-transform: uppercase; }
-          td { border: 1px solid #cbd5e1; }
-          .sig-container { display: flex; justify-content: space-between; margin-top: 36px; padding-top: 6px; }
-          .sig-item { width: 30%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-weight: 800; }
-        </style>
-      </head>
-      <body>
-        <div class="header-container">
-          <h1 class="inst-title">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
-          <p style="margin:2px 0; font-size: 9.5px; color:#64748b;">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
-          <div class="dept-title">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
-          <div class="doc-badge">DAILY ATTENDANCE ROLL SHEET — DATE: ${dateStr}</div>
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #0b192e; background: #ffffff; padding: 12px; font-size: 11px; max-width: 800px; margin: 0 auto;">
+        <div style="text-align: center; border-bottom: 2.5px solid #0b192e; padding-bottom: 8px; margin-bottom: 10px;">
+          <h1 style="font-size: 15px; font-weight: 900; text-transform: uppercase; color: #0b192e; margin: 0;">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
+          <p style="margin: 2px 0 0 0; font-size: 9.5px; color: #64748b;">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
+          <div style="font-size: 11px; font-weight: 800; color: #1e3a8a; margin: 3px 0 0 0; text-transform: uppercase;">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
+          <div style="display: inline-block; margin-top: 5px; background: #0b192e; color: #ffffff; font-size: 10px; font-weight: 800; padding: 3px 12px; border-radius: 12px;">DAILY ATTENDANCE ROLL SHEET — DATE: ${dateStr}</div>
         </div>
-        <div class="summary-bar">
+        <div style="display: flex; justify-content: space-between; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-weight: 800; margin-bottom: 10px;">
           <span>YEAR: ${yr}</span>
           <span>TOTAL STUDENTS: ${totalCount}</span>
           <span style="color:#15803d;">PRESENT: ${presentCount}</span>
           <span style="color:#b91c1c;">ABSENT: ${absentCount}</span>
           <span>ATTENDANCE: ${pct}%</span>
         </div>
-        <table>
+        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
           <thead>
-            <tr>
-              <th style="width: 8%;">S.NO</th>
-              <th style="width: 26%;">ROLL NUMBER</th>
-              <th style="width: 38%;">STUDENT NAME</th>
-              <th style="width: 14%;">YEAR</th>
-              <th style="width: 14%; text-align: center;">STATUS</th>
+            <tr style="background-color: #0b192e; color: #ffffff;">
+              <th style="padding: 5px; width: 8%;">S.NO</th>
+              <th style="padding: 5px; width: 26%;">ROLL NUMBER</th>
+              <th style="padding: 5px; width: 38%;">STUDENT NAME</th>
+              <th style="padding: 5px; width: 14%;">YEAR</th>
+              <th style="padding: 5px; width: 14%; text-align: center;">STATUS</th>
             </tr>
           </thead>
           <tbody>
             ${rows}
           </tbody>
         </table>
-        <div class="sig-container">
-          <div class="sig-item">Faculty In-Charge</div>
-          <div class="sig-item">Attendance Coordinator</div>
-          <div class="sig-item">Head of Department (ECE)</div>
+        <div style="display: flex; justify-content: space-between; margin-top: 36px; padding-top: 6px;">
+          <div style="width: 30%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-weight: 800;">Faculty In-Charge</div>
+          <div style="width: 30%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-weight: 800;">Attendance Coordinator</div>
+          <div style="width: 30%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-weight: 800;">Head of Department (ECE)</div>
         </div>
-      </body>
-      </html>
+      </div>
     `;
 
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    document.body.appendChild(iframe);
+    let overlay = document.getElementById("printReportOverlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "printReportOverlay";
+      document.body.appendChild(overlay);
+    }
 
-    const doc = iframe.contentWindow.document;
-    doc.open();
-    doc.write(printHtml);
-    doc.close();
+    overlay.innerHTML = `
+      <div class="no-print" style="position: fixed; top: 0; left: 0; right: 0; z-index: 999999; background: #0b192e; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 16px rgba(0,0,0,0.4); font-family: sans-serif;">
+        <span style="font-weight: 800; font-size: 13px;">Class Attendance Sheet: ${dateStr} (${yr})</span>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" onclick="window.print()" style="background: #2563eb; color: #fff; border: 0; padding: 8px 16px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer;">🖨️ Print / Save PDF</button>
+          <button type="button" onclick="document.getElementById('printReportOverlay').style.display='none'" style="background: #475569; color: #fff; border: 0; padding: 8px 14px; border-radius: 8px; font-weight: 800; font-size: 12px; cursor: pointer;">✕ Close</button>
+        </div>
+      </div>
+      <div class="print-document-content" style="padding-top: 55px; background: #ffffff; min-height: 100vh;">
+        ${printHtml}
+      </div>
+    `;
+    overlay.style.position = "fixed";
+    overlay.style.inset = "0";
+    overlay.style.zIndex = "99999";
+    overlay.style.background = "#ffffff";
+    overlay.style.overflowY = "auto";
+    overlay.style.display = "block";
 
     setTimeout(() => {
-      iframe.contentWindow.focus();
-      iframe.contentWindow.print();
-      setTimeout(() => {
-        if (iframe.parentNode) document.body.removeChild(iframe);
-      }, 1500);
-    }, 300);
+      window.print();
+    }, 200);
   }
 };
