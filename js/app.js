@@ -3,6 +3,8 @@
  */
 
 let currentStudentKey = null;
+window.currentSemesterSettings = null;
+window.currentStudentData = null;
 
 function calculatePercentage(present, total) {
   if (!total || total <= 0) return 0;
@@ -86,9 +88,11 @@ function animateNumber(elementId, targetNumber, suffix = "", duration = 900) {
 function renderNotFoundState(rollNumber) {
   currentStudentKey = null;
   const notFoundBox = document.getElementById("notFoundBox");
+  const endedBox = document.getElementById("semesterEndedBox");
   const cardContent = document.getElementById("studentCardContent");
 
   if (cardContent) cardContent.classList.add("hidden");
+  if (endedBox) endedBox.classList.add("hidden");
   if (notFoundBox && notFoundBox.classList.contains("hidden")) {
     notFoundBox.classList.remove("hidden");
     notFoundBox.classList.add("animate-fade-up");
@@ -99,9 +103,55 @@ function renderNotFoundState(rollNumber) {
   }
 }
 
+function renderSemesterEndedState(data, rollNumber, academicYear) {
+  currentStudentKey = `ended_${rollNumber}`;
+  const notFoundBox = document.getElementById("notFoundBox");
+  const cardContent = document.getElementById("studentCardContent");
+  const endedBox = document.getElementById("semesterEndedBox");
+
+  if (notFoundBox) notFoundBox.classList.add("hidden");
+  if (cardContent) cardContent.classList.add("hidden");
+
+  if (endedBox) {
+    endedBox.classList.remove("hidden");
+    const nameEl = document.getElementById("endedStudentName");
+    if (nameEl) nameEl.textContent = data.studentName || "Student";
+    const rollEl = document.getElementById("endedRollNumber");
+    if (rollEl) rollEl.textContent = data.rollNumber || rollNumber;
+    const yearEl = document.getElementById("endedAcademicYear");
+    if (yearEl) yearEl.textContent = academicYear || "ECE Department";
+  }
+}
+
+// Toggle Day-to-Day Attendance View when a month is clicked
+window.toggleMonthlyDayView = function(monthSafeId) {
+  const panel = document.getElementById(`dayPanel-${monthSafeId}`);
+  const chevron = document.getElementById(`chevron-${monthSafeId}`);
+  if (!panel) return;
+  const isHidden = panel.classList.contains("hidden");
+  if (isHidden) {
+    panel.classList.remove("hidden");
+    if (chevron) chevron.classList.add("rotate-180");
+  } else {
+    panel.classList.add("hidden");
+    if (chevron) chevron.classList.remove("rotate-180");
+  }
+};
+
 function renderStudentView(data, rollNumber) {
   if (!data) {
     renderNotFoundState(rollNumber);
+    return;
+  }
+
+  const academicYear = data.academicYear || (window.AttendanceDB ? window.AttendanceDB.inferAcademicYear(data.rollNumber || rollNumber) : "4th Year");
+
+  // Check if Semester has Ended for this student or academic year
+  const settings = window.currentSemesterSettings;
+  const isEnded = settings && (settings.globalEnded || (settings.years && settings.years[academicYear] && settings.years[academicYear].ended));
+
+  if (isEnded) {
+    renderSemesterEndedState(data, rollNumber, academicYear);
     return;
   }
 
@@ -113,9 +163,11 @@ function renderStudentView(data, rollNumber) {
   currentStudentKey = dataKey;
 
   const notFoundBox = document.getElementById("notFoundBox");
+  const endedBox = document.getElementById("semesterEndedBox");
   const cardContent = document.getElementById("studentCardContent");
 
   if (notFoundBox) notFoundBox.classList.add("hidden");
+  if (endedBox) endedBox.classList.add("hidden");
   if (cardContent && cardContent.classList.contains("hidden")) {
     cardContent.classList.remove("hidden");
   }
@@ -125,6 +177,10 @@ function renderStudentView(data, rollNumber) {
 
   document.getElementById("studentNameDisplay").textContent = data.studentName || "Student Name";
   document.getElementById("rollNumberDisplay").textContent = data.rollNumber || rollNumber || "N/A";
+
+  const yearDisp = document.getElementById("academicYearDisplay");
+  if (yearDisp) yearDisp.textContent = academicYear;
+
   document.getElementById("lastUpdatedDisplay").textContent = data.lastUpdated || new Date().toLocaleDateString('en-GB');
 
   // Trigger smooth counter animation for metrics
@@ -219,28 +275,108 @@ function renderMonthlyBreakdown(history) {
   const entries = Object.entries(history).sort((a, b) => {
     return parseMonthDate(a[0]) - parseMonthDate(b[0]);
   });
+
   container.innerHTML = `
-    <div class="space-y-2 mt-2">
-      <div class="text-[10px] font-black text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1">
-        <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 012-2v12a2 2 0 002 2z"/></svg>
-        MONTHLY BREAKDOWN HISTORY
+    <div class="space-y-3 mt-3">
+      <div class="flex items-center justify-between">
+        <div class="text-[10px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          MONTHLY ATTENDANCE BREAKDOWN
+        </div>
+        <span class="text-[10px] font-bold text-slate-400">Click month for Day-to-Day log</span>
       </div>
-      <div class="grid grid-cols-1 gap-2">
+
+      <div class="grid grid-cols-1 gap-2.5">
         ${entries.map(([month, stats]) => {
           const mPct = calculatePercentage(stats.presentDays, stats.workingDays);
-          let mBadge = "bg-emerald-100 text-emerald-800";
-          if (mPct < 65) mBadge = "bg-rose-100 text-rose-800";
-          else if (mPct < 75) mBadge = "bg-amber-100 text-amber-800";
+          let mBadge = "bg-emerald-100 text-emerald-800 border-emerald-200";
+          if (mPct < 65) mBadge = "bg-rose-100 text-rose-800 border-rose-200";
+          else if (mPct < 75) mBadge = "bg-amber-100 text-amber-800 border-amber-200";
+
+          const monthSafeId = month.replace(/[^a-zA-Z0-9]/g, "_");
+
+          // Ensure day-to-day records exist
+          let dailyRecords = stats.dailyRecords;
+          if (!dailyRecords || dailyRecords.length === 0) {
+            if (window.AttendanceDB && window.AttendanceDB.generateMonthDailyRecords) {
+              dailyRecords = window.AttendanceDB.generateMonthDailyRecords(month, stats.workingDays, stats.presentDays);
+            } else {
+              dailyRecords = [];
+            }
+          }
+
+          const dailyHtml = dailyRecords.map(d => {
+            const isPresent = d.status === "Present";
+            return `
+              <div class="p-2 rounded-xl border flex items-center justify-between text-xs transition ${
+                isPresent 
+                  ? 'bg-emerald-50/70 border-emerald-200/90 text-emerald-950' 
+                  : 'bg-rose-50/70 border-rose-200/90 text-rose-950'
+              }">
+                <div>
+                  <div class="font-extrabold text-[11px] leading-tight">${d.date}</div>
+                  <div class="text-[10px] font-semibold opacity-70">${d.day}</div>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black ${
+                  isPresent ? 'bg-emerald-200/90 text-emerald-800' : 'bg-rose-200/90 text-rose-800'
+                }">
+                  ${isPresent ? '✓ Present' : '✗ Absent'}
+                </span>
+              </div>
+            `;
+          }).join("");
 
           return `
-            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/80 flex items-center justify-between hover:bg-slate-100/80 transition">
-              <div>
-                <span class="font-extrabold text-xs text-[#0b192e] block">${month}</span>
-                <span class="text-[11px] text-slate-500 font-medium">Working: ${stats.workingDays}d | Present: ${stats.presentDays}d</span>
+            <div class="bg-slate-50/80 rounded-2xl border border-slate-200/90 overflow-hidden transition-all hover:border-slate-300 shadow-xs">
+              <!-- Clickable Month Header Bar -->
+              <button 
+                type="button" 
+                onclick="toggleMonthlyDayView('${monthSafeId}')" 
+                class="w-full p-3.5 flex items-center justify-between text-left hover:bg-slate-100/70 transition focus:outline-none"
+              >
+                <div class="space-y-0.5">
+                  <div class="flex items-center gap-2">
+                    <span class="font-extrabold text-xs sm:text-sm text-[#0b192e]">${month}</span>
+                    <span class="text-[10px] font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-full border border-blue-200 flex items-center gap-1">
+                      <svg class="w-3 h-3 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                      Day-to-Day Log ▾
+                    </span>
+                  </div>
+                  <span class="text-[11px] text-slate-500 font-medium">Working: ${stats.workingDays}d | Present: ${stats.presentDays}d</span>
+                </div>
+                
+                <div class="flex items-center gap-2.5">
+                  <span class="px-2.5 py-1 rounded-full text-xs font-black border ${mBadge}">
+                    ${mPct}%
+                  </span>
+                  <div id="chevron-${monthSafeId}" class="w-6 h-6 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-500 transform transition-transform duration-200">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7"/></svg>
+                  </div>
+                </div>
+              </button>
+
+              <!-- Expandable Day-to-Day Attendance Drawer -->
+              <div id="dayPanel-${monthSafeId}" class="hidden p-3.5 bg-white border-t border-slate-200 space-y-2.5 animate-fade-up">
+                <!-- Day-to-day Summary Mini Bar -->
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
+                  <span class="text-emerald-700 flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                    Present: ${stats.presentDays} Days
+                  </span>
+                  <span class="text-rose-700 flex items-center gap-1">
+                    <svg class="w-3.5 h-3.5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
+                    Absent: ${Math.max(0, stats.workingDays - stats.presentDays)} Days
+                  </span>
+                  <span class="text-slate-600 font-mono">
+                    Rate: ${mPct}%
+                  </span>
+                </div>
+
+                <!-- Daily Breakdown Grid -->
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-64 overflow-y-auto pr-1">
+                  ${dailyHtml}
+                </div>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-xs font-black ${mBadge}">
-                ${mPct}%
-              </span>
             </div>
           `;
         }).join("")}
@@ -263,8 +399,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (rollDisp) rollDisp.textContent = rollParam;
 
   if (window.AttendanceDB) {
-    // Single subscription stream handles initial load + live updates seamlessly
+    // 1. Fetch semester settings
+    window.currentSemesterSettings = await window.AttendanceDB.getSemesterSettings();
+
+    // 2. Real-time updates for semester status
+    if (window.AttendanceDB.subscribeSemesterSettings) {
+      window.AttendanceDB.subscribeSemesterSettings((settings) => {
+        window.currentSemesterSettings = settings;
+        if (window.currentStudentData) {
+          renderStudentView(window.currentStudentData, rollParam);
+        }
+      });
+    }
+
+    // 3. Single subscription stream handles initial load + live updates seamlessly
     window.AttendanceDB.subscribeUpdates(rollParam, (student) => {
+      window.currentStudentData = student;
       renderStudentView(student, rollParam);
     });
   } else {

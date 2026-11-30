@@ -1,31 +1,128 @@
 /**
- * Direct Admin Roster Management Script with Monthly Batch Upload Engine
+ * GIITS ECE Attendance Portal - Academic Year Separation & Day-to-Day Roster Management
  */
 
 let editingRoll = null;
+let currentYearFilter = "All";
+
+// Daily Attendance Modal State
+let activeDailyRoll = null;
+let activeDailyStudent = null;
+let activeDailyMonth = null;
+let activeDailyRecords = [];
+
+// Load and display Semester Visibility Settings in Admin
+async function loadSemesterSettingsUI() {
+  if (!window.AttendanceDB) return;
+  const settings = await window.AttendanceDB.getSemesterSettings();
+  if (!settings) return;
+
+  const globalSelect = document.getElementById("settingGlobalEnded");
+  if (globalSelect) globalSelect.value = settings.globalEnded ? "ended" : "active";
+
+  const y1 = document.getElementById("settingYear1Ended");
+  if (y1) y1.value = (settings.years && settings.years["1st Year"] && settings.years["1st Year"].ended) ? "ended" : "active";
+
+  const y2 = document.getElementById("settingYear2Ended");
+  if (y2) y2.value = (settings.years && settings.years["2nd Year"] && settings.years["2nd Year"].ended) ? "ended" : "active";
+
+  const y3 = document.getElementById("settingYear3Ended");
+  if (y3) y3.value = (settings.years && settings.years["3rd Year"] && settings.years["3rd Year"].ended) ? "ended" : "active";
+
+  const y4 = document.getElementById("settingYear4Ended");
+  if (y4) y4.value = (settings.years && settings.years["4th Year"] && settings.years["4th Year"].ended) ? "ended" : "active";
+}
+
+async function saveSemesterSettingsUI() {
+  if (!window.AttendanceDB) return;
+
+  const globalVal = document.getElementById("settingGlobalEnded").value === "ended";
+  const y1Val = document.getElementById("settingYear1Ended").value === "ended";
+  const y2Val = document.getElementById("settingYear2Ended").value === "ended";
+  const y3Val = document.getElementById("settingYear3Ended").value === "ended";
+  const y4Val = document.getElementById("settingYear4Ended").value === "ended";
+
+  const newSettings = {
+    globalEnded: globalVal,
+    endedMessage: "The academic semester attendance session has ended. Attendance viewing has been locked for final university condonation review and examination eligibility processing.",
+    years: {
+      "1st Year": { ended: y1Val },
+      "2nd Year": { ended: y2Val },
+      "3rd Year": { ended: y3Val },
+      "4th Year": { ended: y4Val }
+    }
+  };
+
+  await window.AttendanceDB.saveSemesterSettings(newSettings);
+  alert("Semester status updated! When set to 'Ended', students will see the official semester conclusion notice instead of attendance metrics.");
+}
+
+// Year Filter Switcher
+function setYearFilter(year) {
+  currentYearFilter = year;
+
+  // Update button active styling
+  const yearTabs = [
+    { id: "tabYearAll", key: "All" },
+    { id: "tabYear1", key: "1st Year" },
+    { id: "tabYear2", key: "2nd Year" },
+    { id: "tabYear3", key: "3rd Year" },
+    { id: "tabYear4", key: "4th Year" }
+  ];
+
+  yearTabs.forEach(t => {
+    const el = document.getElementById(t.id);
+    if (!el) return;
+    if (t.key === year) {
+      el.className = "year-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-[#0b192e] text-white shadow-sm transition";
+    } else {
+      el.className = "year-tab-btn px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200 transition";
+    }
+  });
+
+  loadRosterTable();
+}
+
+function getYearBadgeClass(year) {
+  if (year === "1st Year") return "bg-teal-50 text-teal-800 border-teal-200";
+  if (year === "2nd Year") return "bg-indigo-50 text-indigo-800 border-indigo-200";
+  if (year === "3rd Year") return "bg-purple-50 text-purple-800 border-purple-200";
+  return "bg-amber-50 text-amber-900 border-amber-200";
+}
 
 async function loadRosterTable() {
   const tbody = document.getElementById("adminTableBody");
   if (!tbody) return;
 
-  tbody.innerHTML = `
-    <tr>
-      <td colspan="7" class="py-6 text-center text-xs text-slate-400 font-medium">
-        Loading student roster database...
-      </td>
-    </tr>
-  `;
-
   if (!window.AttendanceDB) return;
 
   const recordsObj = await window.AttendanceDB.getAllStudents();
-  const students = Object.values(recordsObj || {});
+  const allStudents = Object.values(recordsObj || {}).filter(s => s && s.rollNumber && !s.rollNumber.startsWith("_"));
 
-  if (!students || students.length === 0) {
+  // Update Year Counts
+  let countAll = allStudents.length;
+  let count1 = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === "1st Year").length;
+  let count2 = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === "2nd Year").length;
+  let count3 = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === "3rd Year").length;
+  let count4 = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === "4th Year").length;
+
+  if (document.getElementById("countAll")) document.getElementById("countAll").textContent = countAll;
+  if (document.getElementById("countYear1")) document.getElementById("countYear1").textContent = count1;
+  if (document.getElementById("countYear2")) document.getElementById("countYear2").textContent = count2;
+  if (document.getElementById("countYear3")) document.getElementById("countYear3").textContent = count3;
+  if (document.getElementById("countYear4")) document.getElementById("countYear4").textContent = count4;
+
+  // Filter students based on currentYearFilter
+  let students = allStudents;
+  if (currentYearFilter !== "All") {
+    students = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === currentYearFilter);
+  }
+
+  if (students.length === 0) {
     tbody.innerHTML = `
       <tr>
-        <td colspan="7" class="py-6 text-center text-xs text-slate-400 font-medium">
-          No student records found in database. Click "+ Add Single Student Record" or use Monthly Batch Upload.
+        <td colspan="8" class="py-8 text-center text-xs text-slate-400 font-medium">
+          No student records found for ${currentYearFilter === "All" ? "any academic year" : currentYearFilter}.
         </td>
       </tr>
     `;
@@ -39,11 +136,18 @@ async function loadRosterTable() {
     else if (pct < 75) badgeClass = "bg-amber-100 text-amber-800";
 
     const monthLabel = s.latestMonth || "October 2026";
+    const academicYear = s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber);
+    const yrBadge = getYearBadgeClass(academicYear);
 
     return `
       <tr class="border-b border-slate-100 hover:bg-slate-50/80 transition text-xs">
         <td class="py-3 px-3 font-mono font-bold text-[#0b192e]">${s.rollNumber}</td>
         <td class="py-3 px-3 font-semibold text-slate-800">${s.studentName}</td>
+        <td class="py-3 px-3 text-center">
+          <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black border ${yrBadge}">
+            ${academicYear}
+          </span>
+        </td>
         <td class="py-3 px-3 text-center">
           <span class="inline-block px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
             ${monthLabel}
@@ -56,16 +160,21 @@ async function loadRosterTable() {
             ${pct}%
           </span>
         </td>
-        <td class="py-3 px-3 text-center space-x-1">
-          <button onclick="editStudent('${s.rollNumber}')" class="px-2 py-1 text-[11px] font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition">Edit</button>
+        <td class="py-3 px-3 text-center space-x-1 whitespace-nowrap">
+          <button onclick="openDailyModal('${s.rollNumber}')" class="px-2.5 py-1 text-[11px] font-black text-blue-700 bg-blue-100 hover:bg-blue-200 rounded-lg transition inline-flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            Day-to-Day
+          </button>
+          <button onclick="editStudent('${s.rollNumber}')" class="px-2 py-1 text-[11px] font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">Edit</button>
           <button onclick="deleteStudent('${s.rollNumber}')" class="px-2 py-1 text-[11px] font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg transition">Delete</button>
-          <a href="attendance.html?roll=${encodeURIComponent(s.rollNumber)}" target="_blank" class="px-2 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition">View</a>
+          <a href="attendance.html?roll=${encodeURIComponent(s.rollNumber)}" target="_blank" class="px-2 py-1 text-[11px] font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition inline-block">View</a>
         </td>
       </tr>
     `;
   }).join("");
 }
 
+// Download Sample Monthly CSV Template
 function downloadSampleCSV() {
   const sampleText = `RollNumber,StudentName,PresentDays\n23A81A04XX,Pradeep Kumar,22\n23A81A0412,Anitha Sharma,18\n23A81A0455,Rajesh Varma,12`;
   const blob = new Blob([sampleText], { type: "text/csv;charset=utf-8;" });
@@ -106,6 +215,7 @@ function openAddModal() {
   document.getElementById("formRollNumber").readOnly = false;
   document.getElementById("formRollNumber").value = "";
   document.getElementById("formStudentName").value = "";
+  document.getElementById("formAcademicYear").value = currentYearFilter !== "All" ? currentYearFilter : "4th Year";
   document.getElementById("formWorkingDays").value = 120;
   document.getElementById("formPresentDays").value = 108;
   toggleModal(true);
@@ -121,6 +231,7 @@ async function editStudent(rollNumber) {
   document.getElementById("formRollNumber").value = s.rollNumber;
   document.getElementById("formRollNumber").readOnly = true;
   document.getElementById("formStudentName").value = s.studentName;
+  document.getElementById("formAcademicYear").value = s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber);
   document.getElementById("formWorkingDays").value = s.workingDays;
   document.getElementById("formPresentDays").value = s.presentDays;
   toggleModal(true);
@@ -182,15 +293,167 @@ function parseCSVContent(csvText, monthWorkingDays) {
   return parsedRecords;
 }
 
+// --------------------------------------------------------------------------
+// DAY-TO-DAY ATTENDANCE MODAL & LOGIC
+// --------------------------------------------------------------------------
+function toggleDailyModal(show) {
+  const modal = document.getElementById("dailyModal");
+  if (!modal) return;
+  if (show) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  } else {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+async function openDailyModal(rollNumber) {
+  if (!window.AttendanceDB) return;
+  const student = await window.AttendanceDB.getStudentByRoll(rollNumber);
+  if (!student) return;
+
+  activeDailyRoll = rollNumber;
+  activeDailyStudent = student;
+
+  document.getElementById("dailyModalSubtitle").textContent = `Student: ${student.rollNumber} (${student.studentName}) — ${student.academicYear || window.AttendanceDB.inferAcademicYear(student.rollNumber)}`;
+
+  // Populate Month Dropdown
+  const monthSelect = document.getElementById("dailyMonthSelect");
+  monthSelect.innerHTML = "";
+
+  const months = ["October 2026", "September 2026", "August 2026", "July 2026", "June 2026", "May 2026"];
+  const existingMonths = Object.keys(student.monthlyHistory || {});
+
+  const combinedMonths = Array.from(new Set([...existingMonths, ...months]));
+  combinedMonths.forEach(m => {
+    const opt = document.createElement("option");
+    opt.value = m;
+    opt.textContent = m;
+    monthSelect.appendChild(opt);
+  });
+
+  // Default to student's latestMonth or first month
+  if (student.latestMonth && combinedMonths.includes(student.latestMonth)) {
+    monthSelect.value = student.latestMonth;
+  } else {
+    monthSelect.value = combinedMonths[0];
+  }
+
+  activeDailyMonth = monthSelect.value;
+  loadDailyRecordsForActiveMonth();
+  toggleDailyModal(true);
+}
+
+function onDailyMonthChange() {
+  activeDailyMonth = document.getElementById("dailyMonthSelect").value;
+  loadDailyRecordsForActiveMonth();
+}
+
+function loadDailyRecordsForActiveMonth() {
+  if (!activeDailyStudent || !activeDailyMonth) return;
+
+  const mHistory = (activeDailyStudent.monthlyHistory && activeDailyStudent.monthlyHistory[activeDailyMonth]) || {};
+  let recs = mHistory.dailyRecords;
+
+  if (!recs || recs.length === 0) {
+    // Generate deterministic weekday calendar
+    const wDays = mHistory.workingDays || 24;
+    const pDays = mHistory.presentDays !== undefined ? mHistory.presentDays : 20;
+    recs = window.AttendanceDB.generateMonthDailyRecords(activeDailyMonth, wDays, pDays);
+  }
+
+  activeDailyRecords = JSON.parse(JSON.stringify(recs));
+  renderDailyDaysGrid();
+}
+
+function renderDailyDaysGrid() {
+  const grid = document.getElementById("dailyDaysGrid");
+  if (!grid) return;
+
+  const total = activeDailyRecords.length;
+  const present = activeDailyRecords.filter(d => d.status === "Present").length;
+  const absent = total - present;
+  const pct = total > 0 ? Math.round((present / total) * 100) : 0;
+
+  document.getElementById("dailyTotalCount").textContent = `Total Days: ${total}`;
+  document.getElementById("dailyPresentCount").textContent = `Present: ${present}`;
+  document.getElementById("dailyAbsentCount").textContent = `Absent: ${absent}`;
+  document.getElementById("dailyRateCount").textContent = `Rate: ${pct}%`;
+
+  grid.innerHTML = activeDailyRecords.map((d, index) => {
+    const isPresent = d.status === "Present";
+    return `
+      <div 
+        onclick="toggleDailyDayStatus(${index})" 
+        class="p-2.5 rounded-xl border cursor-pointer select-none transition flex items-center justify-between ${
+          isPresent 
+            ? 'bg-emerald-50 border-emerald-300 hover:bg-emerald-100' 
+            : 'bg-rose-50 border-rose-300 hover:bg-rose-100'
+        }"
+      >
+        <div>
+          <div class="font-extrabold text-xs text-slate-900">${d.date}</div>
+          <div class="text-[10px] font-semibold text-slate-500">${d.day}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded-md text-[10px] font-black ${
+          isPresent ? 'bg-emerald-200 text-emerald-800' : 'bg-rose-200 text-rose-800'
+        }">
+          ${isPresent ? '✓ Present' : '✗ Absent'}
+        </span>
+      </div>
+    `;
+  }).join("");
+}
+
+function toggleDailyDayStatus(index) {
+  if (activeDailyRecords[index]) {
+    activeDailyRecords[index].status = activeDailyRecords[index].status === "Present" ? "Absent" : "Present";
+    renderDailyDaysGrid();
+  }
+}
+
+function markAllDays(present) {
+  activeDailyRecords.forEach(d => {
+    d.status = present ? "Present" : "Absent";
+  });
+  renderDailyDaysGrid();
+}
+
+function autoGenerateDailyFromModal() {
+  const mHistory = (activeDailyStudent.monthlyHistory && activeDailyStudent.monthlyHistory[activeDailyMonth]) || {};
+  const wDays = parseInt(prompt("Enter total working days for this month:", mHistory.workingDays || 24)) || 24;
+  const pDays = parseInt(prompt("Enter total days present for this student:", mHistory.presentDays || 20)) || 0;
+
+  activeDailyRecords = window.AttendanceDB.generateMonthDailyRecords(activeDailyMonth, wDays, pDays);
+  renderDailyDaysGrid();
+}
+
+async function saveDailyAttendanceFromModal() {
+  if (!activeDailyRoll || !activeDailyMonth || !activeDailyRecords) return;
+
+  if (window.AttendanceDB) {
+    await window.AttendanceDB.saveStudentDailyAttendance(activeDailyRoll, activeDailyMonth, activeDailyRecords);
+    alert(`Day-to-day attendance for ${activeDailyMonth} saved successfully!`);
+    toggleDailyModal(false);
+    loadRosterTable();
+  }
+}
+
+// --------------------------------------------------------------------------
+// INITIALIZATION
+// --------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
+  loadSemesterSettingsUI();
   loadRosterTable();
 
-  // Handle Monthly Batch Upload Form Submit
+  // Monthly Batch Upload Form Submit
   const monthlyForm = document.getElementById("monthlyUploadForm");
   if (monthlyForm) {
     monthlyForm.addEventListener("submit", async (e) => {
       e.preventDefault();
 
+      const selectedYear = document.getElementById("selectUploadYear").value;
       const selectedMonth = document.getElementById("selectUploadMonth").value;
       const monthWorkingDays = parseInt(document.getElementById("inputMonthWorkingDays").value) || 24;
       const fileInput = document.getElementById("csvFileInput");
@@ -216,8 +479,8 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       if (window.AttendanceDB) {
-        await window.AttendanceDB.saveMonthlyBatch(selectedMonth, records);
-        alert(`Successfully processed and updated monthly attendance for ${records.length} students for ${selectedMonth}!`);
+        await window.AttendanceDB.saveMonthlyBatch(selectedMonth, records, selectedYear);
+        alert(`Successfully processed and updated monthly attendance with day-to-day logs for ${records.length} students (${selectedYear !== "Auto" ? selectedYear : "Assigned Years"})!`);
         if (fileInput) fileInput.value = "";
         if (textArea) textArea.value = "";
         loadRosterTable();
@@ -225,7 +488,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // Handle Single Student Modal Save
+  // Single Student Modal Save
   const form = document.getElementById("adminForm");
   if (form) {
     form.addEventListener("submit", async (e) => {
@@ -233,6 +496,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       const rollNumber = document.getElementById("formRollNumber").value.trim().toUpperCase();
       const studentName = document.getElementById("formStudentName").value.trim();
+      const academicYear = document.getElementById("formAcademicYear").value;
       const workingDays = parseInt(document.getElementById("formWorkingDays").value) || 0;
       const presentDays = parseInt(document.getElementById("formPresentDays").value) || 0;
 
@@ -249,6 +513,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const record = {
         rollNumber,
         studentName,
+        academicYear,
         workingDays,
         presentDays,
         lastUpdated: new Date().toLocaleDateString('en-GB')

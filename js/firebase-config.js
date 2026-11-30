@@ -45,7 +45,133 @@ async function waitForDb(maxWaitMs = 4000) {
 
 const STUDENTS_COLLECTION = "students";
 
+// Helper to generate deterministic calendar days for a given academic month
+function generateMonthDailyRecords(monthStr, workingDays, presentDays) {
+  const monthMap = {
+    jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
+    apr: 3, april: 3, may: 4, jun: 5, june: 5, jul: 6, july: 6,
+    aug: 7, august: 7, sep: 8, sept: 8, september: 8, oct: 9, october: 9,
+    nov: 10, november: 10, dec: 11, december: 11
+  };
+  const str = String(monthStr).trim().toLowerCase();
+  const yearMatch = str.match(/\d{4}/);
+  const year = yearMatch ? parseInt(yearMatch[0], 10) : 2026;
+  let monthIndex = 9; // Default October
+  for (const [name, index] of Object.entries(monthMap)) {
+    if (str.includes(name)) {
+      monthIndex = index;
+      break;
+    }
+  }
+
+  // Days in month
+  const totalDaysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  // Collect potential college working days (Mon to Sat, excluding Sunday)
+  const candidateDays = [];
+  for (let d = 1; d <= totalDaysInMonth; d++) {
+    const dt = new Date(year, monthIndex, d);
+    if (dt.getDay() !== 0) { // Exclude Sunday
+      const dayFormatted = String(d).padStart(2, '0');
+      const monthFormatted = String(monthIndex + 1).padStart(2, '0');
+      candidateDays.push({
+        date: `${dayFormatted}/${monthFormatted}/${year}`,
+        day: daysOfWeek[dt.getDay()],
+        dayNumber: d
+      });
+    }
+  }
+
+  const targetWorkingDays = Math.min(workingDays || candidateDays.length, candidateDays.length);
+  const selectedDays = candidateDays.slice(0, targetWorkingDays);
+  const actualPresent = Math.min(presentDays !== undefined ? presentDays : targetWorkingDays, targetWorkingDays);
+  const actualAbsent = targetWorkingDays - actualPresent;
+
+  // Evenly distribute absent days if any
+  const absentIndices = new Set();
+  if (actualAbsent > 0 && targetWorkingDays > 0) {
+    const step = targetWorkingDays / actualAbsent;
+    for (let i = 0; i < actualAbsent; i++) {
+      const idx = Math.min(Math.floor((i + 0.5) * step), targetWorkingDays - 1);
+      absentIndices.add(idx);
+    }
+  }
+
+  return selectedDays.map((cd, index) => ({
+    date: cd.date,
+    day: cd.day,
+    status: absentIndices.has(index) ? "Absent" : "Present"
+  }));
+}
+
 window.AttendanceDB = {
+  // Infer Academic Year from JNTU/GIITS Roll Number format
+  inferAcademicYear: function(rollNumber) {
+    if (!rollNumber) return "4th Year";
+    const roll = rollNumber.trim().toUpperCase();
+    const match = roll.match(/^(\d{2})/);
+    if (match) {
+      const yr = parseInt(match[1], 10);
+      if (yr === 26) return "1st Year";
+      if (yr === 25) return "2nd Year";
+      if (yr === 24) return "3rd Year";
+      if (yr === 23) return "4th Year";
+      if (yr < 23) return "4th Year";
+      if (yr > 26) return "1st Year";
+    }
+    return "4th Year";
+  },
+
+  // Helper method exposed for UI daily records generation
+  generateMonthDailyRecords: generateMonthDailyRecords,
+
+  // Semester Status & Visibility Management
+  getSemesterSettings: async function() {
+    let settings = {
+      globalEnded: false,
+      endedMessage: "The current academic semester attendance session has ended. Attendance viewing has been locked for final university condonation review and examination eligibility processing.",
+      years: {
+        "1st Year": { ended: false },
+        "2nd Year": { ended: false },
+        "3rd Year": { ended: false },
+        "4th Year": { ended: false }
+      }
+    };
+
+    const stored = localStorage.getItem("giits_semester_settings");
+    if (stored) {
+      try { settings = { ...settings, ...JSON.parse(stored) }; } catch (e) {}
+    }
+
+    const db = await waitForDb(2500);
+    if (db) {
+      try {
+        const snap = await db.collection(STUDENTS_COLLECTION).doc("_semester_settings").get();
+        if (snap.exists) {
+          settings = { ...settings, ...snap.data() };
+          localStorage.setItem("giits_semester_settings", JSON.stringify(settings));
+        }
+      } catch (e) {
+        console.warn("Semester settings fetch notice:", e);
+      }
+    }
+    return settings;
+  },
+
+  saveSemesterSettings: async function(newSettings) {
+    localStorage.setItem("giits_semester_settings", JSON.stringify(newSettings));
+    const db = await waitForDb(3500);
+    if (db) {
+      try {
+        await db.collection(STUDENTS_COLLECTION).doc("_semester_settings").set(newSettings, { merge: true });
+      } catch (e) {
+        console.warn("Semester settings save notice:", e);
+      }
+    }
+    return newSettings;
+  },
+
   // Fetch student record by Roll Number with connection retry
   getStudentByRoll: async function(rollNumber) {
     if (!rollNumber) return null;
@@ -67,6 +193,9 @@ window.AttendanceDB = {
 
         if (docSnap.exists) {
           const data = docSnap.data();
+          if (!data.academicYear) {
+            data.academicYear = window.AttendanceDB.inferAcademicYear(roll);
+          }
           localStorage.setItem(`giits_roll_${roll}`, JSON.stringify(data));
           return data;
         } else {
@@ -81,7 +210,7 @@ window.AttendanceDB = {
     return cached;
   },
 
-  // Fetch all student records for Admin Portal
+  // Fetch all student records for Admin Portal (excluding internal config docs)
   getAllStudents: async function() {
     const db = await waitForDb(3500);
     let result = {};
@@ -90,7 +219,12 @@ window.AttendanceDB = {
       try {
         const snapshot = await db.collection(STUDENTS_COLLECTION).get();
         snapshot.forEach(doc => {
-          result[doc.id] = doc.data();
+          if (doc.id.startsWith("_")) return; // Skip internal settings docs
+          const data = doc.data();
+          if (!data.academicYear) {
+            data.academicYear = window.AttendanceDB.inferAcademicYear(doc.id);
+          }
+          result[doc.id] = data;
         });
 
         if (Object.keys(result).length > 0) {
@@ -105,7 +239,14 @@ window.AttendanceDB = {
     // Local Storage Fallback
     const stored = localStorage.getItem("giits_all_records");
     if (stored) {
-      try { return JSON.parse(stored); } catch (e) {}
+      try {
+        const parsed = JSON.parse(stored);
+        Object.keys(parsed).forEach(k => {
+          if (k.startsWith("_")) delete parsed[k];
+          else if (!parsed[k].academicYear) parsed[k].academicYear = window.AttendanceDB.inferAcademicYear(k);
+        });
+        return parsed;
+      } catch (e) {}
     }
 
     return {};
@@ -119,6 +260,7 @@ window.AttendanceDB = {
     const payload = {
       studentName: studentData.studentName,
       rollNumber: roll,
+      academicYear: studentData.academicYear || existing.academicYear || window.AttendanceDB.inferAcademicYear(roll),
       workingDays: parseInt(studentData.workingDays) || 0,
       presentDays: parseInt(studentData.presentDays) || 0,
       attendancePercentage: Math.round(((parseInt(studentData.presentDays) || 0) / (parseInt(studentData.workingDays) || 1)) * 100),
@@ -147,8 +289,8 @@ window.AttendanceDB = {
     return payload;
   },
 
-  // Save Bulk Monthly Attendance Batch
-  saveMonthlyBatch: async function(monthName, recordsArray) {
+  // Save Bulk Monthly Attendance Batch with Academic Year & Daily Log Generator
+  saveMonthlyBatch: async function(monthName, recordsArray, targetYear) {
     const db = await waitForDb(3500);
     const all = await window.AttendanceDB.getAllStudents();
 
@@ -161,10 +303,19 @@ window.AttendanceDB = {
       };
 
       const history = existing.monthlyHistory || {};
+      const wDays = parseInt(r.workingDays) || 0;
+      const pDays = parseInt(r.presentDays) || 0;
+
+      // Generate or preserve day-to-day attendance records
+      const dailyRecs = (history[monthName] && history[monthName].dailyRecords && history[monthName].dailyRecords.length > 0)
+        ? history[monthName].dailyRecords
+        : generateMonthDailyRecords(monthName, wDays, pDays);
+
       history[monthName] = {
-        workingDays: parseInt(r.workingDays) || 0,
-        presentDays: parseInt(r.presentDays) || 0,
-        updatedAt: new Date().toLocaleDateString('en-GB')
+        workingDays: wDays,
+        presentDays: pDays,
+        updatedAt: new Date().toLocaleDateString('en-GB'),
+        dailyRecords: dailyRecs
       };
 
       // Calculate total cumulative working days & present days across all months
@@ -176,13 +327,18 @@ window.AttendanceDB = {
       });
 
       if (Object.keys(history).length === 0) {
-        totalWorking = parseInt(r.workingDays) || 0;
-        totalPresent = parseInt(r.presentDays) || 0;
+        totalWorking = wDays;
+        totalPresent = pDays;
       }
+
+      const assignedYear = (targetYear && targetYear !== "Auto")
+        ? targetYear
+        : (r.academicYear || existing.academicYear || window.AttendanceDB.inferAcademicYear(roll));
 
       const updatedDoc = {
         rollNumber: roll,
         studentName: r.studentName || existing.studentName || "Student",
+        academicYear: assignedYear,
         workingDays: totalWorking,
         presentDays: totalPresent,
         attendancePercentage: Math.round((totalPresent / (totalWorking || 1)) * 100),
@@ -205,6 +361,39 @@ window.AttendanceDB = {
 
     localStorage.setItem("giits_all_records", JSON.stringify(all));
     return all;
+  },
+
+  // Save specific Day-to-Day attendance for a student
+  saveStudentDailyAttendance: async function(rollNumber, monthName, dailyRecords) {
+    const roll = rollNumber.trim().toUpperCase();
+    const all = await window.AttendanceDB.getAllStudents();
+    const student = all[roll];
+    if (!student) return null;
+
+    if (!student.monthlyHistory) student.monthlyHistory = {};
+    const presentCount = dailyRecords.filter(d => d.status === "Present").length;
+    const workingCount = dailyRecords.length;
+
+    student.monthlyHistory[monthName] = {
+      workingDays: workingCount,
+      presentDays: presentCount,
+      updatedAt: new Date().toLocaleDateString('en-GB'),
+      dailyRecords: dailyRecords
+    };
+
+    let totalWorking = 0;
+    let totalPresent = 0;
+    Object.values(student.monthlyHistory).forEach(m => {
+      totalWorking += parseInt(m.workingDays) || 0;
+      totalPresent += parseInt(m.presentDays) || 0;
+    });
+
+    student.workingDays = totalWorking;
+    student.presentDays = totalPresent;
+    student.attendancePercentage = Math.round((totalPresent / (totalWorking || 1)) * 100);
+    student.lastUpdated = new Date().toLocaleDateString('en-GB');
+
+    return await window.AttendanceDB.saveStudent(student);
   },
 
   // Delete student record from Firestore & Local Storage
@@ -249,6 +438,26 @@ window.AttendanceDB = {
         });
       } catch (e) {
         console.warn("Realtime listener notice:", e);
+      }
+    }
+  },
+
+  // Real-time listener for semester status & visibility
+  subscribeSemesterSettings: async function(callback) {
+    const db = await waitForDb(3500);
+    if (db) {
+      try {
+        return db.collection(STUDENTS_COLLECTION).doc("_semester_settings").onSnapshot(doc => {
+          if (doc.exists) {
+            const data = doc.data();
+            localStorage.setItem("giits_semester_settings", JSON.stringify(data));
+            callback(data);
+          }
+        }, err => {
+          console.warn("Semester settings snapshot error:", err);
+        });
+      } catch (e) {
+        console.warn("Semester listener notice:", e);
       }
     }
   }
