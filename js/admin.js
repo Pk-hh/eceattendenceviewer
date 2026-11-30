@@ -349,6 +349,31 @@ function downloadMultiDateSampleCSV() {
   downloadDailySampleCSV();
 }
 
+// Print Daily Attendance Sheet for Selected Date Across Class
+function printParticularDateSheet() {
+  const dateInput = document.getElementById("inputParticularDate").value;
+  if (!dateInput) {
+    alert("Please select a date first before printing.");
+    return;
+  }
+  const selectedYear = document.getElementById("selectParticularYear").value;
+
+  if (!particularRosterData || particularRosterData.length === 0) {
+    alert("No student roster available for this date. Please ensure students exist in this year.");
+    return;
+  }
+
+  let dateFormatted = dateInput;
+  if (dateInput.includes("-")) {
+    const parts = dateInput.split("-");
+    dateFormatted = `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+
+  if (window.AttendanceDB && window.AttendanceDB.printClassDateAttendance) {
+    window.AttendanceDB.printClassDateAttendance(dateFormatted, particularRosterData, selectedYear);
+  }
+}
+
 // Submit Attendance for a Particular Date
 async function submitParticularDateAttendance() {
   const dateInput = document.getElementById("inputParticularDate").value;
@@ -648,6 +673,17 @@ async function saveDailyAttendanceFromModal() {
     alert(`Day-to-day attendance for ${activeDailyMonth} saved successfully!`);
     toggleDailyModal(false);
     loadRosterTable();
+  }
+}
+
+// Print Day-to-Day Sheet for Active Student from Modal
+function printModalDailyAttendance() {
+  if (!activeDailyStudent || !activeDailyMonth) {
+    alert("Please select a student and month first.");
+    return;
+  }
+  if (window.AttendanceDB && window.AttendanceDB.printStudentDailyReport) {
+    window.AttendanceDB.printStudentDailyReport(activeDailyStudent, activeDailyMonth, activeDailyRecords);
   }
 }
 

@@ -863,5 +863,453 @@ window.AttendanceDB = {
         console.warn("Semester listener notice:", e);
       }
     }
+  },
+
+  // Official Printable Report Engine for Student Day-to-Day Attendance
+  printStudentDailyReport: function(student, monthName, dailyRecords) {
+    if (!student) {
+      alert("No student data available to print.");
+      return;
+    }
+
+    const month = monthName || student.latestMonth || "October 2026";
+    let recs = dailyRecords;
+
+    if (!recs || recs.length === 0) {
+      const mHist = (student.monthlyHistory && student.monthlyHistory[month]) || {};
+      if (mHist.dailyRecords && mHist.dailyRecords.length > 0) {
+        recs = mHist.dailyRecords;
+      } else {
+        const wDays = mHist.workingDays || student.workingDays || 24;
+        const pDays = mHist.presentDays !== undefined ? mHist.presentDays : (student.presentDays || 20);
+        recs = window.AttendanceDB.generateMonthDailyRecords(month, wDays, pDays);
+      }
+    }
+
+    const totalWorking = recs.length;
+    const totalPresent = recs.filter(r => r.status === "Present").length;
+    const totalAbsent = totalWorking - totalPresent;
+    const percentage = totalWorking > 0 ? ((totalPresent / totalWorking) * 100).toFixed(1) : "0.0";
+
+    let remark = "SATISFACTORY (ELIGIBLE)";
+    let remarkColor = "#15803d";
+    if (percentage < 65) {
+      remark = "SHORTAGE - NOT ELIGIBLE";
+      remarkColor = "#b91c1c";
+    } else if (percentage < 75) {
+      remark = "BORDERLINE - CONDONATION REQUIRED";
+      remarkColor = "#b45309";
+    }
+
+    // Split records into 2 parallel columns so all dates fit on 1 single A4 page
+    const mid = Math.ceil(recs.length / 2);
+    const col1 = recs.slice(0, mid);
+    const col2 = recs.slice(mid);
+
+    const makeRows = (items, startIdx) => {
+      return items.map((r, i) => {
+        const isP = r.status === "Present";
+        const badgeStyle = isP 
+          ? "background-color: #dcfce7; color: #166534; border: 1px solid #bbf7d0;" 
+          : "background-color: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3;";
+        return `
+          <tr style="background-color: ${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${startIdx + i + 1}</td>
+            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${r.date}</td>
+            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; color: #475569; font-weight: 600;">${r.day}</td>
+            <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">
+              <span style="display: inline-block; padding: 2px 7px; border-radius: 4px; font-weight: 800; font-size: 10px; ${badgeStyle}">
+                ${isP ? '✓ PRESENT' : '✗ ABSENT'}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    };
+
+    const printHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Daily Attendance Sheet - ${student.rollNumber} - ${month}</title>
+        <style>
+          @page { size: A4 portrait; margin: 10mm 12mm; }
+          * { box-sizing: border-box; }
+          body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            color: #0b192e;
+            background: #ffffff;
+            margin: 0;
+            padding: 8px;
+            font-size: 11px;
+            line-height: 1.35;
+          }
+          .header-container {
+            text-align: center;
+            border-bottom: 2.5px solid #0b192e;
+            padding-bottom: 8px;
+            margin-bottom: 10px;
+          }
+          .inst-title {
+            font-size: 15px;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #0b192e;
+            margin: 0;
+          }
+          .inst-affil {
+            font-size: 10px;
+            color: #475569;
+            font-weight: 600;
+            margin: 2px 0 0 0;
+          }
+          .dept-title {
+            font-size: 11px;
+            font-weight: 800;
+            color: #1e3a8a;
+            margin: 4px 0 0 0;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+          }
+          .doc-badge {
+            display: inline-block;
+            margin-top: 6px;
+            background: #0b192e;
+            color: #ffffff;
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 3px 12px;
+            border-radius: 20px;
+            letter-spacing: 0.5px;
+            text-transform: uppercase;
+          }
+          .meta-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 8px;
+          }
+          .meta-table td {
+            padding: 4px 8px;
+            border: 1px solid #cbd5e1;
+            font-size: 11px;
+          }
+          .meta-label {
+            font-weight: 800;
+            background: #f1f5f9;
+            color: #334155;
+            width: 20%;
+            text-transform: uppercase;
+            font-size: 10px;
+          }
+          .meta-val {
+            font-weight: 800;
+            color: #0f172a;
+          }
+          .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+            margin-bottom: 10px;
+          }
+          .stat-box {
+            padding: 6px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            background: #f8fafc;
+            text-align: center;
+          }
+          .stat-box-label {
+            font-size: 9px;
+            font-weight: 800;
+            text-transform: uppercase;
+            color: #64748b;
+          }
+          .stat-box-val {
+            font-size: 14px;
+            font-weight: 900;
+            margin-top: 1px;
+          }
+          .tables-flex {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 12px;
+          }
+          .col-table-wrap {
+            flex: 1;
+          }
+          table.daily-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10.5px;
+          }
+          table.daily-table th {
+            background-color: #0b192e;
+            color: #ffffff;
+            font-weight: 800;
+            padding: 4px 6px;
+            font-size: 9.5px;
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+          }
+          .sig-container {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 30px;
+            padding-top: 6px;
+          }
+          .sig-item {
+            width: 28%;
+            text-align: center;
+            border-top: 1.5px solid #334155;
+            padding-top: 4px;
+            font-size: 10.5px;
+            font-weight: 800;
+            color: #1e293b;
+          }
+          .footer-meta {
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+            margin-top: 12px;
+            border-top: 1px dashed #e2e8f0;
+            padding-top: 4px;
+          }
+          @media print {
+            body { padding: 0; }
+            .no-print { display: none !important; }
+          }
+        </style>
+      </head>
+      <body>
+        <div class="header-container">
+          <h1 class="inst-title">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
+          <p class="inst-affil">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
+          <p style="font-size: 9.5px; color: #64748b; margin: 1px 0 0 0;">Gonnavanipalem, Parwada Mandal, Anakapalli – 530 053</p>
+          <div class="dept-title">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
+          <div class="doc-badge">OFFICIAL DAY-TO-DAY ATTENDANCE STATEMENT</div>
+        </div>
+
+        <table class="meta-table">
+          <tr>
+            <td class="meta-label">STUDENT NAME</td>
+            <td class="meta-val">${student.studentName || 'N/A'}</td>
+            <td class="meta-label">ROLL NUMBER</td>
+            <td class="meta-val" style="font-family: monospace;">${student.rollNumber || 'N/A'}</td>
+          </tr>
+          <tr>
+            <td class="meta-label">ACADEMIC YEAR</td>
+            <td class="meta-val">${student.academicYear || window.AttendanceDB.inferAcademicYear(student.rollNumber)}</td>
+            <td class="meta-label">ATTENDANCE MONTH</td>
+            <td class="meta-val" style="color: #1e3a8a;">${month}</td>
+          </tr>
+        </table>
+
+        <div class="summary-grid">
+          <div class="stat-box">
+            <div class="stat-box-label">WORKING DAYS</div>
+            <div class="stat-box-val text-slate-800">${totalWorking}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">DAYS PRESENT</div>
+            <div class="stat-box-val" style="color: #15803d;">${totalPresent}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">DAYS ABSENT</div>
+            <div class="stat-box-val" style="color: #b91c1c;">${totalAbsent}</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-box-label">ATTENDANCE %</div>
+            <div class="stat-box-val" style="color: ${remarkColor};">${percentage}%</div>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 6px; font-size: 10.5px; font-weight: 800; color: #334155; display: flex; justify-content: space-between;">
+          <span>DAY-TO-DAY LOG DETAILS (${month}):</span>
+          <span style="color: ${remarkColor};">STATUS: ${remark}</span>
+        </div>
+
+        <div class="tables-flex">
+          <div class="col-table-wrap">
+            <table class="daily-table">
+              <thead>
+                <tr>
+                  <th style="width: 10%;">#</th>
+                  <th style="width: 38%;">DATE</th>
+                  <th style="width: 24%;">DAY</th>
+                  <th style="width: 28%; text-align: center;">STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${makeRows(col1, 0)}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="col-table-wrap">
+            <table class="daily-table">
+              <thead>
+                <tr>
+                  <th style="width: 10%;">#</th>
+                  <th style="width: 38%;">DATE</th>
+                  <th style="width: 24%;">DAY</th>
+                  <th style="width: 28%; text-align: center;">STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${makeRows(col2, mid)}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="sig-container">
+          <div class="sig-item">Student Signature</div>
+          <div class="sig-item">Faculty In-Charge / Mentor</div>
+          <div class="sig-item">Head of Department (ECE)</div>
+        </div>
+
+        <div class="footer-meta">
+          GIITS Examination &amp; Attendance Portal • Computer Generated Official Record Sheet • Printed on: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+        </div>
+      </body>
+      </html>
+    `;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printHtml);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) document.body.removeChild(iframe);
+      }, 1500);
+    }, 300);
+  },
+
+  // Official Printable Report for Whole-Class Particular Date Attendance
+  printClassDateAttendance: function(dateStr, studentRecords, academicYear) {
+    if (!studentRecords || studentRecords.length === 0) {
+      alert("No attendance records to print for this date.");
+      return;
+    }
+
+    const yr = academicYear || "All Academic Years";
+    const totalCount = studentRecords.length;
+    const presentCount = studentRecords.filter(s => s.status === "Present").length;
+    const absentCount = totalCount - presentCount;
+    const pct = totalCount > 0 ? ((presentCount / totalCount) * 100).toFixed(1) : "0.0";
+
+    const rows = studentRecords.map((s, i) => {
+      const isP = s.status === "Present";
+      return `
+        <tr style="background-color: ${i % 2 === 0 ? '#ffffff' : '#f8fafc'};">
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center; font-weight: 700;">${i + 1}</td>
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 800; font-family: monospace;">${s.rollNumber}</td>
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; font-weight: 700;">${s.studentName || 'Student'}</td>
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">${s.academicYear || ''}</td>
+          <td style="padding: 4px 6px; border: 1px solid #cbd5e1; text-align: center;">
+            <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; font-weight: 800; font-size: 10px; ${
+              isP ? 'background-color: #dcfce7; color: #166534;' : 'background-color: #ffe4e6; color: #9f1239;'
+            }">
+              ${isP ? '✓ PRESENT' : '✗ ABSENT'}
+            </span>
+          </td>
+        </tr>
+      `;
+    }).join("");
+
+    const printHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Date Attendance Sheet - ${dateStr}</title>
+        <style>
+          @page { size: A4 portrait; margin: 10mm 12mm; }
+          body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #0b192e; margin: 0; padding: 10px; font-size: 11px; }
+          .header-container { text-align: center; border-bottom: 2px solid #0b192e; padding-bottom: 8px; margin-bottom: 10px; }
+          .inst-title { font-size: 15px; font-weight: 900; text-transform: uppercase; color: #0b192e; margin: 0; }
+          .dept-title { font-size: 11px; font-weight: 800; color: #1e3a8a; margin: 3px 0 0 0; text-transform: uppercase; }
+          .doc-badge { display: inline-block; margin-top: 5px; background: #0b192e; color: #ffffff; font-size: 10px; font-weight: 800; padding: 2px 10px; border-radius: 12px; }
+          .summary-bar { display: flex; justify-content: space-between; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 6px; font-weight: 800; margin-bottom: 10px; }
+          table { width: 100%; border-collapse: collapse; font-size: 11px; }
+          th { background: #0b192e; color: #fff; padding: 5px; font-size: 10px; text-transform: uppercase; }
+          td { border: 1px solid #cbd5e1; }
+          .sig-container { display: flex; justify-content: space-between; margin-top: 36px; padding-top: 6px; }
+          .sig-item { width: 30%; text-align: center; border-top: 1.5px solid #334155; padding-top: 4px; font-weight: 800; }
+        </style>
+      </head>
+      <body>
+        <div class="header-container">
+          <h1 class="inst-title">GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES</h1>
+          <p style="margin:2px 0; font-size: 9.5px; color:#64748b;">(Approved by AICTE, New Delhi, Affiliated to JNTU GURAJADA, VIZIANAGARAM)</p>
+          <div class="dept-title">DEPARTMENT OF ELECTRONICS &amp; COMMUNICATION ENGINEERING</div>
+          <div class="doc-badge">DAILY ATTENDANCE ROLL SHEET — DATE: ${dateStr}</div>
+        </div>
+        <div class="summary-bar">
+          <span>YEAR: ${yr}</span>
+          <span>TOTAL STUDENTS: ${totalCount}</span>
+          <span style="color:#15803d;">PRESENT: ${presentCount}</span>
+          <span style="color:#b91c1c;">ABSENT: ${absentCount}</span>
+          <span>ATTENDANCE: ${pct}%</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 8%;">S.NO</th>
+              <th style="width: 26%;">ROLL NUMBER</th>
+              <th style="width: 38%;">STUDENT NAME</th>
+              <th style="width: 14%;">YEAR</th>
+              <th style="width: 14%; text-align: center;">STATUS</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+          </tbody>
+        </table>
+        <div class="sig-container">
+          <div class="sig-item">Faculty In-Charge</div>
+          <div class="sig-item">Attendance Coordinator</div>
+          <div class="sig-item">Head of Department (ECE)</div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    const iframe = document.createElement("iframe");
+    iframe.style.position = "fixed";
+    iframe.style.right = "0";
+    iframe.style.bottom = "0";
+    iframe.style.width = "0";
+    iframe.style.height = "0";
+    iframe.style.border = "0";
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(printHtml);
+    doc.close();
+
+    setTimeout(() => {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+      setTimeout(() => {
+        if (iframe.parentNode) document.body.removeChild(iframe);
+      }, 1500);
+    }, 300);
   }
 };

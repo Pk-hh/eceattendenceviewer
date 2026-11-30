@@ -156,6 +156,7 @@ function renderStudentView(data, rollNumber) {
   }
 
   // Deduplicate renders to prevent double-loading
+  window.currentStudentData = data;
   const dataKey = `${data.rollNumber}_${data.workingDays}_${data.presentDays}_${data.lastUpdated}_${JSON.stringify(data.monthlyHistory || {})}`;
   if (dataKey === currentStudentKey) {
     return;
@@ -390,6 +391,23 @@ function renderMonthlyBreakdown(history) {
                   </div>
                 </div>
 
+                <!-- Day-to-Day Actions Bar with Print Option -->
+                <div class="flex items-center justify-between pt-1 pb-0.5">
+                  <span class="text-[10px] font-black text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                    <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                    DAY-BY-DAY LOG
+                  </span>
+                  <button 
+                    type="button" 
+                    onclick="event.stopPropagation(); printMonthDailyLog('${month}')" 
+                    class="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-extrabold transition active:scale-95 shadow-2xs"
+                    title="Print official day-to-day sheet for ${month}"
+                  >
+                    <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                    <span>Print Daily Log</span>
+                  </button>
+                </div>
+
                 <!-- Daily Breakdown Grid: 1 col on mobile for full horizontal breathing room, 2 col on tablet -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 sm:max-h-72 overflow-y-auto pr-1">
                   ${dailyHtml}
@@ -401,6 +419,32 @@ function renderMonthlyBreakdown(history) {
       </div>
     </div>
   `;
+}
+
+// Print Handlers for Day-to-Day Attendance
+function printMonthDailyLog(monthName) {
+  if (!window.currentStudentData) {
+    alert("Student record is still loading. Please wait a moment.");
+    return;
+  }
+  const s = window.currentStudentData;
+  const history = s.monthlyHistory || {};
+  const mData = history[monthName] || {};
+  if (window.AttendanceDB && window.AttendanceDB.printStudentDailyReport) {
+    window.AttendanceDB.printStudentDailyReport(s, monthName, mData.dailyRecords);
+  }
+}
+
+function printActiveStudentDailyLog() {
+  if (!window.currentStudentData) {
+    alert("Student record is still loading. Please wait a moment.");
+    return;
+  }
+  const s = window.currentStudentData;
+  const history = s.monthlyHistory || {};
+  const activeMonths = Object.keys(history).filter(m => ACADEMIC_SEMESTER_ORDER.includes(m.trim()));
+  const targetMonth = (s.latestMonth && activeMonths.includes(s.latestMonth)) ? s.latestMonth : (activeMonths[0] || "October 2026");
+  printMonthDailyLog(targetMonth);
 }
 
 document.addEventListener("DOMContentLoaded", async () => {

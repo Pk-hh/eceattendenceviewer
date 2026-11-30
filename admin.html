@@ -336,6 +336,10 @@
               Class Roster Quick Attendance for Selected Date
             </span>
             <div class="flex items-center gap-2">
+              <button type="button" onclick="printParticularDateSheet()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg border border-slate-300 transition flex items-center gap-1 shadow-2xs">
+                <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+                <span>Print Date Sheet</span>
+              </button>
               <button type="button" onclick="setAllParticularRosterStatus('Present')" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-lg hover:bg-emerald-200 transition">
                 ✓ Mark All Present
               </button>
@@ -350,10 +354,16 @@
           </div>
         </div>
 
-        <button type="button" onclick="submitParticularDateAttendance()" class="portal-btn-primary py-3 text-sm flex items-center justify-center gap-2">
-          <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-          <span>Save Particular Date Attendance</span>
-        </button>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button type="button" onclick="submitParticularDateAttendance()" class="flex-1 portal-btn-primary py-3 text-sm flex items-center justify-center gap-2">
+            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            <span>Save Particular Date Attendance</span>
+          </button>
+          <button type="button" onclick="printParticularDateSheet()" class="px-4 py-3 text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-xl transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span>Print Sheet</span>
+          </button>
+        </div>
       </div>
 
       <!-- MODE 2: BULK MULTI-DATE CSV UPLOAD -->
@@ -560,6 +570,10 @@
           </select>
         </div>
         <div class="flex items-center gap-2">
+          <button type="button" onclick="printModalDailyAttendance()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg border border-slate-300 transition flex items-center gap-1 shadow-2xs" title="Print official day-to-day sheet">
+            <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span>Print Daily Sheet</span>
+          </button>
           <button type="button" onclick="markAllDays(true)" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-lg hover:bg-emerald-200 transition">
             ✓ Mark All Present
           </button>
@@ -585,7 +599,11 @@
       <!-- FOOTER ACTIONS -->
       <div class="pt-3 flex justify-between items-center border-t border-slate-100 flex-shrink-0">
         <span class="text-[11px] text-slate-400">💡 Click any day card above to toggle Present / Absent.</span>
-        <div class="space-x-2">
+        <div class="flex items-center space-x-2">
+          <button type="button" onclick="printModalDailyAttendance()" class="px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 rounded-xl hover:bg-slate-200 border border-slate-300 transition flex items-center gap-1.5 shadow-2xs">
+            <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span>Print Sheet</span>
+          </button>
           <button type="button" onclick="toggleDailyModal(false)" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition">Cancel</button>
           <button type="button" onclick="saveDailyAttendanceFromModal()" class="px-4 py-2 text-xs font-black bg-[#0b192e] text-white rounded-xl shadow hover:bg-slate-900 transition">Save Daily Changes</button>
         </div>
