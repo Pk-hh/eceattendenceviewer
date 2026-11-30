@@ -105,6 +105,65 @@ function generateMonthDailyRecords(monthStr, workingDays, presentDays) {
   }));
 }
 
+// Helper to parse date string into structured format and corresponding academic month
+function parseDateInfo(dateInput) {
+  if (!dateInput) return null;
+  let year, month, day;
+  const str = String(dateInput).trim();
+
+  if (str.includes("-")) {
+    const parts = str.split("-");
+    if (parts[0].length === 4) {
+      // YYYY-MM-DD
+      year = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10) - 1;
+      day = parseInt(parts[2], 10);
+    } else {
+      // DD-MM-YYYY
+      day = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10) - 1;
+      year = parseInt(parts[2], 10);
+    }
+  } else if (str.includes("/")) {
+    const parts = str.split("/");
+    if (parts[0].length === 4) {
+      // YYYY/MM/DD
+      year = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10) - 1;
+      day = parseInt(parts[2], 10);
+    } else {
+      // DD/MM/YYYY
+      day = parseInt(parts[0], 10);
+      month = parseInt(parts[1], 10) - 1;
+      year = parseInt(parts[2], 10);
+    }
+  } else {
+    const d = new Date(str);
+    if (!isNaN(d.getTime())) {
+      year = d.getFullYear();
+      month = d.getMonth();
+      day = d.getDate();
+    } else {
+      return null;
+    }
+  }
+
+  if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
+
+  const dt = new Date(year, month, day);
+  const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  return {
+    year: year,
+    monthIndex: month,
+    dayNumber: day,
+    dateFormatted: `${String(day).padStart(2, '0')}/${String(month + 1).padStart(2, '0')}/${year}`,
+    dayOfWeek: daysOfWeek[dt.getDay()],
+    monthName: `${monthNames[month]} ${year}`
+  };
+}
+
 window.AttendanceDB = {
   // Infer Academic Year from JNTU/GIITS Roll Number format
   inferAcademicYear: function(rollNumber) {
@@ -123,8 +182,9 @@ window.AttendanceDB = {
     return "4th Year";
   },
 
-  // Helper method exposed for UI daily records generation
+  // Helper methods exposed for UI
   generateMonthDailyRecords: generateMonthDailyRecords,
+  parseDateInfo: parseDateInfo,
 
   // Semester Status & Visibility Management
   getSemesterSettings: async function() {
@@ -394,6 +454,187 @@ window.AttendanceDB = {
     student.lastUpdated = new Date().toLocaleDateString('en-GB');
 
     return await window.AttendanceDB.saveStudent(student);
+  },
+
+  // Record Attendance for a Particular Date across multiple students
+  recordParticularDateAttendance: async function(dateInput, studentStatusList) {
+    const dateInfo = parseDateInfo(dateInput);
+    if (!dateInfo) throw new Error("Invalid date provided.");
+
+    const db = await waitForDb(3500);
+    const all = await window.AttendanceDB.getAllStudents();
+
+    for (const item of studentStatusList) {
+      const roll = item.rollNumber.trim().toUpperCase();
+      const existing = all[roll] || {
+        rollNumber: roll,
+        studentName: item.studentName || "Student",
+        academicYear: item.academicYear || window.AttendanceDB.inferAcademicYear(roll),
+        monthlyHistory: {}
+      };
+
+      if (!existing.monthlyHistory) existing.monthlyHistory = {};
+      const monthName = dateInfo.monthName;
+
+      if (!existing.monthlyHistory[monthName]) {
+        existing.monthlyHistory[monthName] = {
+          workingDays: 0,
+          presentDays: 0,
+          updatedAt: new Date().toLocaleDateString('en-GB'),
+          dailyRecords: []
+        };
+      }
+
+      let dailyRecs = existing.monthlyHistory[monthName].dailyRecords || [];
+      const status = (item.status && (item.status.toLowerCase().startsWith("p") || item.status.toLowerCase() === "present")) ? "Present" : "Absent";
+
+      const existingDayIdx = dailyRecs.findIndex(d => d.date === dateInfo.dateFormatted);
+      if (existingDayIdx >= 0) {
+        dailyRecs[existingDayIdx].status = status;
+        dailyRecs[existingDayIdx].day = dateInfo.dayOfWeek;
+      } else {
+        dailyRecs.push({
+          date: dateInfo.dateFormatted,
+          day: dateInfo.dayOfWeek,
+          status: status
+        });
+      }
+
+      // Sort daily records chronologically
+      dailyRecs.sort((a, b) => {
+        const da = a.date.split("/").map(Number);
+        const db = b.date.split("/").map(Number);
+        return new Date(da[2], da[1] - 1, da[0]) - new Date(db[2], db[1] - 1, db[0]);
+      });
+
+      const pCount = dailyRecs.filter(d => d.status === "Present").length;
+      existing.monthlyHistory[monthName].dailyRecords = dailyRecs;
+      existing.monthlyHistory[monthName].workingDays = dailyRecs.length;
+      existing.monthlyHistory[monthName].presentDays = pCount;
+      existing.monthlyHistory[monthName].updatedAt = new Date().toLocaleDateString('en-GB');
+
+      // Recalculate totals
+      let totalWorking = 0;
+      let totalPresent = 0;
+      Object.values(existing.monthlyHistory).forEach(m => {
+        totalWorking += parseInt(m.workingDays) || 0;
+        totalPresent += parseInt(m.presentDays) || 0;
+      });
+
+      existing.workingDays = totalWorking;
+      existing.presentDays = totalPresent;
+      existing.attendancePercentage = Math.round((totalPresent / (totalWorking || 1)) * 100);
+      existing.lastUpdated = new Date().toLocaleDateString('en-GB');
+      existing.latestMonth = monthName;
+
+      all[roll] = existing;
+      localStorage.setItem(`giits_roll_${roll}`, JSON.stringify(existing));
+
+      if (db) {
+        try {
+          await db.collection(STUDENTS_COLLECTION).doc(roll).set(existing, { merge: true });
+        } catch (e) {
+          console.warn("Firestore save date notice:", e);
+        }
+      }
+    }
+
+    localStorage.setItem("giits_all_records", JSON.stringify(all));
+    return all;
+  },
+
+  // Record Bulk Multi-Date Day-to-Day Attendance
+  recordBulkDailyAttendance: async function(dailyRecordsList) {
+    const db = await waitForDb(3500);
+    const all = await window.AttendanceDB.getAllStudents();
+
+    // Group items by student roll
+    const byRoll = {};
+    for (const item of dailyRecordsList) {
+      const roll = item.rollNumber.trim().toUpperCase();
+      if (!byRoll[roll]) byRoll[roll] = [];
+      byRoll[roll].push(item);
+    }
+
+    for (const [roll, items] of Object.entries(byRoll)) {
+      const existing = all[roll] || {
+        rollNumber: roll,
+        studentName: items[0].studentName || "Student",
+        academicYear: items[0].academicYear || window.AttendanceDB.inferAcademicYear(roll),
+        monthlyHistory: {}
+      };
+
+      if (!existing.monthlyHistory) existing.monthlyHistory = {};
+
+      for (const it of items) {
+        const dateInfo = parseDateInfo(it.date);
+        if (!dateInfo) continue;
+        const monthName = dateInfo.monthName;
+
+        if (!existing.monthlyHistory[monthName]) {
+          existing.monthlyHistory[monthName] = {
+            workingDays: 0,
+            presentDays: 0,
+            updatedAt: new Date().toLocaleDateString('en-GB'),
+            dailyRecords: []
+          };
+        }
+
+        let dailyRecs = existing.monthlyHistory[monthName].dailyRecords || [];
+        const status = (it.status && (it.status.toLowerCase().startsWith("p") || it.status.toLowerCase() === "present")) ? "Present" : "Absent";
+
+        const existingDayIdx = dailyRecs.findIndex(d => d.date === dateInfo.dateFormatted);
+        if (existingDayIdx >= 0) {
+          dailyRecs[existingDayIdx].status = status;
+          dailyRecs[existingDayIdx].day = dateInfo.dayOfWeek;
+        } else {
+          dailyRecs.push({
+            date: dateInfo.dateFormatted,
+            day: dateInfo.dayOfWeek,
+            status: status
+          });
+        }
+
+        dailyRecs.sort((a, b) => {
+          const da = a.date.split("/").map(Number);
+          const db = b.date.split("/").map(Number);
+          return new Date(da[2], da[1] - 1, da[0]) - new Date(db[2], db[1] - 1, db[0]);
+        });
+
+        existing.monthlyHistory[monthName].dailyRecords = dailyRecs;
+        existing.monthlyHistory[monthName].workingDays = dailyRecs.length;
+        existing.monthlyHistory[monthName].presentDays = dailyRecs.filter(d => d.status === "Present").length;
+        existing.monthlyHistory[monthName].updatedAt = new Date().toLocaleDateString('en-GB');
+        existing.latestMonth = monthName;
+      }
+
+      // Recalculate totals
+      let totalWorking = 0;
+      let totalPresent = 0;
+      Object.values(existing.monthlyHistory).forEach(m => {
+        totalWorking += parseInt(m.workingDays) || 0;
+        totalPresent += parseInt(m.presentDays) || 0;
+      });
+
+      existing.workingDays = totalWorking;
+      existing.presentDays = totalPresent;
+      existing.attendancePercentage = Math.round((totalPresent / (totalWorking || 1)) * 100);
+      existing.lastUpdated = new Date().toLocaleDateString('en-GB');
+
+      all[roll] = existing;
+      localStorage.setItem(`giits_roll_${roll}`, JSON.stringify(existing));
+
+      if (db) {
+        try {
+          await db.collection(STUDENTS_COLLECTION).doc(roll).set(existing, { merge: true });
+        } catch (e) {
+          console.warn("Firestore bulk daily save notice:", e);
+        }
+      }
+    }
+
+    localStorage.setItem("giits_all_records", JSON.stringify(all));
+    return all;
   },
 
   // Delete student record from Firestore & Local Storage

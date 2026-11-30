@@ -144,13 +144,13 @@
             Upload Monthly Attendance Batch
           </h2>
           <p class="text-xs text-slate-500 font-medium">
-            Upload attendance for a specific academic year and month. Day-to-day calendar logs are automatically built for students!
+            Upload aggregate monthly attendance for a selected academic year and month. Day-to-day calendar logs are automatically built for students!
           </p>
         </div>
         
         <button onclick="downloadSampleCSV()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition flex items-center gap-1.5">
           <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          Download Sample CSV Template
+          Download Monthly CSV Template
         </button>
       </div>
 
@@ -159,7 +159,7 @@
         <div class="flex items-center justify-between">
           <span class="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
             <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            OFFICIAL CSV / EXCEL ATTENDANCE TEMPLATE
+            OFFICIAL CSV / EXCEL MONTHLY TEMPLATE
           </span>
           <div class="flex items-center gap-2">
             <button type="button" onclick="loadSampleTemplateToTextarea()" class="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition">
@@ -248,7 +248,172 @@
       </form>
     </div>
 
-    <!-- 4. DIRECT ATTENDANCE ROSTER DASHBOARD WITH SEPARATED YEARS -->
+    <!-- 4. DAY-TO-DAY ATTENDANCE: PARTICULAR DATE & BULK DAILY UPLOAD -->
+    <div class="portal-card p-6 space-y-5 my-5 border-2 border-indigo-100 bg-gradient-to-b from-white to-indigo-50/25">
+      <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200 pb-3.5">
+        <div>
+          <h2 class="font-extrabold text-base sm:text-lg text-[#0b192e] flex items-center gap-2">
+            <svg class="w-5 h-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            Day-to-Day Attendance: Particular Date &amp; Bulk Upload
+          </h2>
+          <p class="text-xs text-slate-500 font-medium">
+            Mark attendance for a specific calendar date across a whole class, or upload multi-date daily logs in bulk.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="downloadDailySampleCSV()" class="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl border border-slate-300 transition flex items-center gap-1.5">
+            <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Daily CSV Templates
+          </button>
+        </div>
+      </div>
+
+      <!-- SUB-NAVIGATION TABS: MODE A (PARTICULAR DATE) vs MODE B (BULK MULTI-DATE) -->
+      <div class="segmented-control">
+        <button type="button" id="tabDailyParticularBtn" onclick="switchDailyUploadMode('particular')" class="segmented-tab active">
+          📅 Option 1: Particular Date Attendance
+        </button>
+        <button type="button" id="tabDailyBulkBtn" onclick="switchDailyUploadMode('bulk')" class="segmented-tab">
+          📂 Option 2: Bulk Multi-Date CSV Upload
+        </button>
+      </div>
+
+      <!-- MODE 1: PARTICULAR DATE ATTENDANCE FORM -->
+      <div id="modeDailyParticular" class="space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">SELECT PARTICULAR DATE</label>
+            <input type="date" id="inputParticularDate" class="portal-input font-bold text-slate-800" required>
+          </div>
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">SELECT ACADEMIC YEAR</label>
+            <select id="selectParticularYear" onchange="renderParticularDateClassRoster()" class="portal-input font-bold text-slate-800">
+              <option value="All Years">All Years</option>
+              <option value="1st Year">1st Year (I B.Tech ECE)</option>
+              <option value="2nd Year">2nd Year (II B.Tech ECE)</option>
+              <option value="3rd Year">3rd Year (III B.Tech ECE)</option>
+              <option value="4th Year" selected>4th Year (IV B.Tech ECE)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- FAST INPUT OPTIONS FOR PARTICULAR DATE -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <!-- SUB-OPTION 1A: PASTE ABSENTEE ROLLS (FASTEST METHOD) -->
+          <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                Quick Absentees Input (All others Present)
+              </span>
+              <button type="button" onclick="loadSampleAbsentees()" class="text-[10px] font-bold text-blue-600 hover:underline">
+                Sample Absentees
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">Paste only Absent Roll Numbers (comma or line separated). All other registered students in this year will automatically be marked <strong>Present</strong>.</p>
+            <textarea id="textParticularAbsentees" rows="3" class="portal-input font-mono text-xs" placeholder="e.g. 23A81A0412, 23A81A0455"></textarea>
+          </div>
+
+          <!-- SUB-OPTION 1B: CSV FILE OR PASTE ALL ROLLS WITH STATUS -->
+          <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+                Or Full Roll &amp; Status CSV (Roll, Status)
+              </span>
+              <button type="button" onclick="loadSampleDateCSV()" class="text-[10px] font-bold text-blue-600 hover:underline">
+                Sample CSV
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">Format: <code>RollNumber, Status</code> (Status: Present/P or Absent/A)</p>
+            <textarea id="textParticularCSV" rows="3" class="portal-input font-mono text-xs" placeholder="23A81A04XX, Present&#10;23A81A0412, Absent&#10;23A81A0455, Present"></textarea>
+          </div>
+        </div>
+
+        <!-- OR INTERACTIVE ROSTER FOR THIS DATE -->
+        <div class="border border-slate-200 rounded-2xl p-4 bg-white space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+            <span class="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+              Class Roster Quick Attendance for Selected Date
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="setAllParticularRosterStatus('Present')" class="px-2.5 py-1 text-[11px] font-bold bg-emerald-100 text-emerald-800 rounded-lg hover:bg-emerald-200 transition">
+                ✓ Mark All Present
+              </button>
+              <button type="button" onclick="setAllParticularRosterStatus('Absent')" class="px-2.5 py-1 text-[11px] font-bold bg-rose-100 text-rose-800 rounded-lg hover:bg-rose-200 transition">
+                ✗ Mark All Absent
+              </button>
+            </div>
+          </div>
+
+          <div id="particularDateRosterGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-56 overflow-y-auto pr-1">
+            <!-- Dynamically populated roster list for 1-click attendance -->
+          </div>
+        </div>
+
+        <button type="button" onclick="submitParticularDateAttendance()" class="portal-btn-primary py-3 text-sm flex items-center justify-center gap-2">
+          <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+          <span>Save Particular Date Attendance</span>
+        </button>
+      </div>
+
+      <!-- MODE 2: BULK MULTI-DATE CSV UPLOAD -->
+      <div id="modeDailyBulk" class="space-y-4 hidden">
+        <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              BULK MULTI-DATE CSV TEMPLATES
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="loadSampleBulkMultiDate()" class="px-2.5 py-1 text-[11px] font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg transition">
+                📋 Load Sample Multi-Date Data
+              </button>
+              <button type="button" onclick="downloadMultiDateSampleCSV()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg border border-slate-700 transition">
+                📥 Download .CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="font-mono text-[11px] text-slate-300 bg-slate-950/80 p-3 rounded-xl border border-slate-800 space-y-1">
+            <div class="text-slate-500 font-bold">// Format: RollNumber, Date (DD/MM/YYYY), Status (Present/Absent)</div>
+            <div class="text-emerald-400">23A81A04XX, 01/10/2026, Present</div>
+            <div class="text-emerald-400">23A81A04XX, 02/10/2026, Absent</div>
+            <div class="text-emerald-400">23A81A0412, 01/10/2026, Present</div>
+            <div class="text-emerald-400">23A81A0412, 02/10/2026, Present</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- CHOOSE CSV FILE -->
+          <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+              Option A: Choose Multi-Date CSV File
+            </span>
+            <input type="file" id="inputBulkDailyFile" accept=".csv,.txt" class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-extrabold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100">
+          </div>
+
+          <!-- PASTE CSV -->
+          <div class="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+            <span class="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              Option B: Paste Multi-Date Tabular CSV
+            </span>
+            <textarea id="textBulkDailyContent" rows="3" class="portal-input font-mono text-xs" placeholder="RollNumber, Date, Status&#10;23A81A04XX, 01/10/2026, Present&#10;23A81A0412, 01/10/2026, Absent"></textarea>
+          </div>
+        </div>
+
+        <button type="button" onclick="submitBulkMultiDateAttendance()" class="portal-btn-primary py-3 text-sm flex items-center justify-center gap-2">
+          <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+          <span>Process &amp; Upload Bulk Day-to-Day Records</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 5. DIRECT ATTENDANCE ROSTER DASHBOARD WITH SEPARATED YEARS -->
     <div class="portal-card p-5 space-y-4 my-5">
       <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
@@ -309,7 +474,7 @@
       </div>
     </div>
 
-    <!-- 5. OFFICIAL INSTITUTIONAL FOOTER -->
+    <!-- 6. OFFICIAL INSTITUTIONAL FOOTER -->
     <footer class="text-center py-4 px-3 text-[11px] text-slate-500 space-y-0.5 mt-6 border-t border-slate-200/80">
       <p class="font-bold text-[#0b192e]">
         © 2026 GONNA INSTITUTE OF INFORMATION TECHNOLOGY &amp; SCIENCES

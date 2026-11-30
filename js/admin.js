@@ -5,13 +5,18 @@
 let editingRoll = null;
 let currentYearFilter = "All";
 
-// Daily Attendance Modal State
+// Daily Attendance Modal State (Individual Student)
 let activeDailyRoll = null;
 let activeDailyStudent = null;
 let activeDailyMonth = null;
 let activeDailyRecords = [];
 
-// Load and display Semester Visibility Settings in Admin
+// Particular Date Roster State
+let particularRosterData = [];
+
+// --------------------------------------------------------------------------
+// SEMESTER VISIBILITY SETTINGS
+// --------------------------------------------------------------------------
 async function loadSemesterSettingsUI() {
   if (!window.AttendanceDB) return;
   const settings = await window.AttendanceDB.getSemesterSettings();
@@ -57,11 +62,12 @@ async function saveSemesterSettingsUI() {
   alert("Semester status updated! When set to 'Ended', students will see the official semester conclusion notice instead of attendance metrics.");
 }
 
-// Year Filter Switcher
+// --------------------------------------------------------------------------
+// YEAR FILTER & ROSTER TABLE
+// --------------------------------------------------------------------------
 function setYearFilter(year) {
   currentYearFilter = year;
 
-  // Update button active styling
   const yearTabs = [
     { id: "tabYearAll", key: "All" },
     { id: "tabYear1", key: "1st Year" },
@@ -172,129 +178,330 @@ async function loadRosterTable() {
       </tr>
     `;
   }).join("");
+
+  // Also refresh particular date roster if visible
+  renderParticularDateClassRoster();
 }
 
-// Download Sample Monthly CSV Template
-function downloadSampleCSV() {
-  const sampleText = `RollNumber,StudentName,PresentDays\n23A81A04XX,Pradeep Kumar,22\n23A81A0412,Anitha Sharma,18\n23A81A0455,Rajesh Varma,12`;
-  const blob = new Blob([sampleText], { type: "text/csv;charset=utf-8;" });
+// --------------------------------------------------------------------------
+// DAY-TO-DAY ATTENDANCE: PARTICULAR DATE & BULK MULTI-DATE UPLOAD
+// --------------------------------------------------------------------------
+function switchDailyUploadMode(mode) {
+  const particularBox = document.getElementById("modeDailyParticular");
+  const bulkBox = document.getElementById("modeDailyBulk");
+  const btnParticular = document.getElementById("tabDailyParticularBtn");
+  const btnBulk = document.getElementById("tabDailyBulkBtn");
+
+  if (mode === "particular") {
+    if (particularBox) particularBox.classList.remove("hidden");
+    if (bulkBox) bulkBox.classList.add("hidden");
+    if (btnParticular) btnParticular.className = "segmented-tab active";
+    if (btnBulk) btnBulk.className = "segmented-tab";
+  } else {
+    if (particularBox) particularBox.classList.add("hidden");
+    if (bulkBox) bulkBox.classList.remove("hidden");
+    if (btnParticular) btnParticular.className = "segmented-tab";
+    if (btnBulk) btnBulk.className = "segmented-tab active";
+  }
+}
+
+function initParticularDateInput() {
+  const dateInput = document.getElementById("inputParticularDate");
+  if (dateInput && !dateInput.value) {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    dateInput.value = `${yyyy}-${mm}-${dd}`;
+  }
+}
+
+async function renderParticularDateClassRoster() {
+  const grid = document.getElementById("particularDateRosterGrid");
+  if (!grid || !window.AttendanceDB) return;
+
+  const recordsObj = await window.AttendanceDB.getAllStudents();
+  const allStudents = Object.values(recordsObj || {}).filter(s => s && s.rollNumber && !s.rollNumber.startsWith("_"));
+
+  const selectedYear = document.getElementById("selectParticularYear") ? document.getElementById("selectParticularYear").value : "4th Year";
+
+  let students = allStudents;
+  if (selectedYear !== "All Years") {
+    students = allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === selectedYear);
+  }
+
+  particularRosterData = students.map(s => ({
+    rollNumber: s.rollNumber,
+    studentName: s.studentName,
+    academicYear: s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber),
+    status: "Present"
+  }));
+
+  if (particularRosterData.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full py-4 text-center text-xs text-slate-400">
+        No students registered in ${selectedYear}. Add students first or select another year.
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = particularRosterData.map((s, idx) => `
+    <div id="particularCard_${idx}" class="p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between text-xs transition">
+      <div class="leading-tight">
+        <span class="font-mono font-bold text-slate-800 block">${s.rollNumber}</span>
+        <span class="text-[10px] text-slate-500 font-semibold block truncate max-w-[120px]">${s.studentName}</span>
+      </div>
+      <button 
+        type="button" 
+        onclick="toggleParticularStudentStatus(${idx})" 
+        id="particularBtn_${idx}"
+        class="px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-200 text-emerald-800 transition hover:scale-105"
+      >
+        ✓ Present
+      </button>
+    </div>
+  `).join("");
+}
+
+function toggleParticularStudentStatus(idx) {
+  if (!particularRosterData[idx]) return;
+  const isCurrentlyPresent = particularRosterData[idx].status === "Present";
+  particularRosterData[idx].status = isCurrentlyPresent ? "Absent" : "Present";
+
+  const card = document.getElementById(`particularCard_${idx}`);
+  const btn = document.getElementById(`particularBtn_${idx}`);
+
+  if (particularRosterData[idx].status === "Present") {
+    if (card) card.className = "p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between text-xs transition";
+    if (btn) {
+      btn.className = "px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-200 text-emerald-800 transition hover:scale-105";
+      btn.textContent = "✓ Present";
+    }
+  } else {
+    if (card) card.className = "p-2.5 rounded-xl border border-rose-200 bg-rose-50/70 flex items-center justify-between text-xs transition";
+    if (btn) {
+      btn.className = "px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-200 text-rose-800 transition hover:scale-105";
+      btn.textContent = "✗ Absent";
+    }
+  }
+}
+
+function setAllParticularRosterStatus(status) {
+  particularRosterData.forEach((s, idx) => {
+    s.status = status;
+    const card = document.getElementById(`particularCard_${idx}`);
+    const btn = document.getElementById(`particularBtn_${idx}`);
+    if (status === "Present") {
+      if (card) card.className = "p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 flex items-center justify-between text-xs transition";
+      if (btn) {
+        btn.className = "px-2.5 py-1 rounded-lg text-[10px] font-black bg-emerald-200 text-emerald-800 transition hover:scale-105";
+        btn.textContent = "✓ Present";
+      }
+    } else {
+      if (card) card.className = "p-2.5 rounded-xl border border-rose-200 bg-rose-50/70 flex items-center justify-between text-xs transition";
+      if (btn) {
+        btn.className = "px-2.5 py-1 rounded-lg text-[10px] font-black bg-rose-200 text-rose-800 transition hover:scale-105";
+        btn.textContent = "✗ Absent";
+      }
+    }
+  });
+}
+
+// Sample Data Loaders
+function loadSampleAbsentees() {
+  const ta = document.getElementById("textParticularAbsentees");
+  if (ta) {
+    ta.value = "23A81A0412, 23A81A0455";
+    alert("Sample absentee roll numbers loaded! All other students will be saved as Present.");
+  }
+}
+
+function loadSampleDateCSV() {
+  const ta = document.getElementById("textParticularCSV");
+  if (ta) {
+    ta.value = "23A81A04XX, Present\n23A81A0412, Absent\n23A81A0455, Present";
+    alert("Sample particular date CSV loaded!");
+  }
+}
+
+function downloadDailySampleCSV() {
+  const sample = "RollNumber,Date,Status\n23A81A04XX,01/10/2026,Present\n23A81A0412,01/10/2026,Absent\n23A81A0455,01/10/2026,Present";
+  const blob = new Blob([sample], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = "GIITS_ECE_Monthly_Attendance_Template.csv";
+  a.download = "GIITS_ECE_Daily_Attendance_Template.csv";
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
 }
 
-function loadSampleTemplateToTextarea() {
-  const sampleText = `RollNumber, StudentName, PresentDays\n23A81A04XX, Pradeep Kumar, 22\n23A81A0412, Anitha Sharma, 18\n23A81A0455, Rajesh Varma, 12`;
-  const textarea = document.getElementById("csvTextArea");
-  if (textarea) {
-    textarea.value = sampleText;
-    textarea.focus();
-    alert("Sample attendance template data loaded into Option B text area!");
+function loadSampleBulkMultiDate() {
+  const ta = document.getElementById("textBulkDailyContent");
+  if (ta) {
+    ta.value = "RollNumber,Date,Status\n23A81A04XX,01/10/2026,Present\n23A81A04XX,02/10/2026,Present\n23A81A04XX,03/10/2026,Absent\n23A81A0412,01/10/2026,Absent\n23A81A0412,02/10/2026,Present\n23A81A0455,01/10/2026,Present\n23A81A0455,02/10/2026,Absent";
+    alert("Sample bulk multi-date CSV data loaded into text area!");
   }
 }
 
-function toggleModal(show) {
-  const modal = document.getElementById("adminModal");
-  if (!modal) return;
-  if (show) {
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-  } else {
-    modal.classList.add("hidden");
-    modal.classList.remove("flex");
+function downloadMultiDateSampleCSV() {
+  downloadDailySampleCSV();
+}
+
+// Submit Attendance for a Particular Date
+async function submitParticularDateAttendance() {
+  const dateInput = document.getElementById("inputParticularDate").value;
+  if (!dateInput) {
+    alert("Please select a valid date.");
+    return;
   }
-}
 
-function openAddModal() {
-  editingRoll = null;
-  document.getElementById("modalTitle").textContent = "Add Single Student Record";
-  document.getElementById("formRollNumber").readOnly = false;
-  document.getElementById("formRollNumber").value = "";
-  document.getElementById("formStudentName").value = "";
-  document.getElementById("formAcademicYear").value = currentYearFilter !== "All" ? currentYearFilter : "4th Year";
-  document.getElementById("formWorkingDays").value = 120;
-  document.getElementById("formPresentDays").value = 108;
-  toggleModal(true);
-}
+  const selectedYear = document.getElementById("selectParticularYear").value;
+  const absenteesText = document.getElementById("textParticularAbsentees").value.trim();
+  const csvText = document.getElementById("textParticularCSV").value.trim();
 
-async function editStudent(rollNumber) {
-  if (!window.AttendanceDB) return;
-  const s = await window.AttendanceDB.getStudentByRoll(rollNumber);
-  if (!s) return;
+  let studentStatusList = [];
 
-  editingRoll = rollNumber;
-  document.getElementById("modalTitle").textContent = `Edit Student: ${rollNumber}`;
-  document.getElementById("formRollNumber").value = s.rollNumber;
-  document.getElementById("formRollNumber").readOnly = true;
-  document.getElementById("formStudentName").value = s.studentName;
-  document.getElementById("formAcademicYear").value = s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber);
-  document.getElementById("formWorkingDays").value = s.workingDays;
-  document.getElementById("formPresentDays").value = s.presentDays;
-  toggleModal(true);
-}
+  if (absenteesText) {
+    // Quick Absentees Mode: Mark specified rolls as Absent, all others in this year as Present
+    const absentRolls = new Set(
+      absenteesText
+        .split(/[,\n\r]+/)
+        .map(r => r.trim().toUpperCase())
+        .filter(r => r.length > 0)
+    );
 
-async function deleteStudent(rollNumber) {
-  if (!confirm(`Are you sure you want to delete attendance record for ${rollNumber}?`)) return;
-  if (window.AttendanceDB) {
-    await window.AttendanceDB.deleteStudent(rollNumber);
-    loadRosterTable();
-  }
-}
+    const recordsObj = await window.AttendanceDB.getAllStudents();
+    const allStudents = Object.values(recordsObj || {}).filter(s => s && s.rollNumber && !s.rollNumber.startsWith("_"));
+    const yearStudents = selectedYear === "All Years" 
+      ? allStudents 
+      : allStudents.filter(s => (s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber)) === selectedYear);
 
-function parseCSVContent(csvText, monthWorkingDays) {
-  const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
-  const parsedRecords = [];
+    studentStatusList = yearStudents.map(s => ({
+      rollNumber: s.rollNumber,
+      studentName: s.studentName,
+      academicYear: s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber),
+      status: absentRolls.has(s.rollNumber.toUpperCase()) ? "Absent" : "Present"
+    }));
 
-  for (let i = 0; i < lines.length; i++) {
-    const cols = lines[i].split(",").map(c => c.trim());
-    if (cols.length === 0) continue;
-
-    // Skip Header line if present
-    const firstColLower = cols[0].toLowerCase();
-    if (firstColLower.includes("roll") || firstColLower.includes("s.no") || firstColLower.includes("student")) {
-      continue;
-    }
-
-    const rollNumber = cols[0].toUpperCase();
-    let studentName = "Student";
-    let presentDays = 0;
-    let workingDays = monthWorkingDays;
-
-    if (cols.length >= 3) {
-      if (isNaN(cols[1])) {
-        studentName = cols[1];
-        presentDays = parseInt(cols[2]) || 0;
-      } else {
-        workingDays = parseInt(cols[1]) || monthWorkingDays;
-        presentDays = parseInt(cols[2]) || 0;
+    // If any absentee roll wasn't in existing student list, add them as Absent
+    absentRolls.forEach(roll => {
+      if (!studentStatusList.find(s => s.rollNumber === roll)) {
+        studentStatusList.push({
+          rollNumber: roll,
+          studentName: "Student",
+          academicYear: selectedYear !== "All Years" ? selectedYear : window.AttendanceDB.inferAcademicYear(roll),
+          status: "Absent"
+        });
       }
-    } else if (cols.length === 2) {
-      if (isNaN(cols[1])) {
-        studentName = cols[1];
-      } else {
-        presentDays = parseInt(cols[1]) || 0;
-      }
-    }
+    });
 
-    if (rollNumber) {
-      parsedRecords.push({
-        rollNumber,
-        studentName,
-        workingDays,
-        presentDays
+  } else if (csvText) {
+    // CSV Text Mode (RollNumber, Status)
+    const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+    for (const line of lines) {
+      const parts = line.split(",").map(p => p.trim());
+      if (parts.length < 2) continue;
+      if (parts[0].toLowerCase().includes("roll")) continue; // Skip header
+
+      const roll = parts[0].toUpperCase();
+      let status = parts[1];
+      let name = "Student";
+      if (parts.length >= 3) {
+        name = parts[1];
+        status = parts[2];
+      }
+
+      studentStatusList.push({
+        rollNumber: roll,
+        studentName: name,
+        academicYear: selectedYear !== "All Years" ? selectedYear : window.AttendanceDB.inferAcademicYear(roll),
+        status: status
       });
     }
+
+  } else if (particularRosterData && particularRosterData.length > 0) {
+    // Interactive Grid Mode
+    studentStatusList = particularRosterData;
+  } else {
+    alert("Please provide attendance via Absentees list, CSV text, or using the student roster grid.");
+    return;
   }
 
-  return parsedRecords;
+  if (studentStatusList.length === 0) {
+    alert("No student records found to mark attendance for.");
+    return;
+  }
+
+  try {
+    await window.AttendanceDB.recordParticularDateAttendance(dateInput, studentStatusList);
+    const dateInfo = window.AttendanceDB.parseDateInfo(dateInput);
+    alert(`Successfully recorded attendance for ${dateInfo.dateFormatted} (${dateInfo.dayOfWeek}) for ${studentStatusList.length} students! Day-to-day calendar logs updated.`);
+    
+    // Clear inputs and reload
+    document.getElementById("textParticularAbsentees").value = "";
+    document.getElementById("textParticularCSV").value = "";
+    loadRosterTable();
+  } catch (err) {
+    alert("Error recording date attendance: " + err.message);
+  }
+}
+
+// Submit Bulk Multi-Date CSV Upload
+async function submitBulkMultiDateAttendance() {
+  const fileInput = document.getElementById("inputBulkDailyFile");
+  const textArea = document.getElementById("textBulkDailyContent");
+
+  let rawContent = "";
+  if (fileInput && fileInput.files && fileInput.files[0]) {
+    rawContent = await fileInput.files[0].text();
+  } else if (textArea && textArea.value.trim().length > 0) {
+    rawContent = textArea.value.trim();
+  } else {
+    alert("Please choose a CSV file or paste multi-date CSV text.");
+    return;
+  }
+
+  const lines = rawContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  const dailyList = [];
+
+  for (const line of lines) {
+    const parts = line.split(",").map(p => p.trim());
+    if (parts.length < 3) continue;
+
+    // Skip header line if present
+    if (parts[0].toLowerCase().includes("roll") || parts[1].toLowerCase().includes("date")) continue;
+
+    const roll = parts[0].toUpperCase();
+    const date = parts[1];
+    const status = parts[2];
+
+    dailyList.push({
+      rollNumber: roll,
+      date: date,
+      status: status
+    });
+  }
+
+  if (dailyList.length === 0) {
+    alert("No valid records found. Expected format: RollNumber, Date (DD/MM/YYYY), Status (Present/Absent)");
+    return;
+  }
+
+  try {
+    await window.AttendanceDB.recordBulkDailyAttendance(dailyList);
+    alert(`Successfully processed and recorded ${dailyList.length} daily attendance logs across multiple dates!`);
+    if (fileInput) fileInput.value = "";
+    if (textArea) textArea.value = "";
+    loadRosterTable();
+  } catch (e) {
+    alert("Error uploading bulk daily records: " + e.message);
+  }
 }
 
 // --------------------------------------------------------------------------
-// DAY-TO-DAY ATTENDANCE MODAL & LOGIC
+// INDIVIDUAL STUDENT DAY-TO-DAY MODAL
 // --------------------------------------------------------------------------
 function toggleDailyModal(show) {
   const modal = document.getElementById("dailyModal");
@@ -333,7 +540,6 @@ async function openDailyModal(rollNumber) {
     monthSelect.appendChild(opt);
   });
 
-  // Default to student's latestMonth or first month
   if (student.latestMonth && combinedMonths.includes(student.latestMonth)) {
     monthSelect.value = student.latestMonth;
   } else {
@@ -357,7 +563,6 @@ function loadDailyRecordsForActiveMonth() {
   let recs = mHistory.dailyRecords;
 
   if (!recs || recs.length === 0) {
-    // Generate deterministic weekday calendar
     const wDays = mHistory.workingDays || 24;
     const pDays = mHistory.presentDays !== undefined ? mHistory.presentDays : 20;
     recs = window.AttendanceDB.generateMonthDailyRecords(activeDailyMonth, wDays, pDays);
@@ -441,9 +646,130 @@ async function saveDailyAttendanceFromModal() {
 }
 
 // --------------------------------------------------------------------------
+// SINGLE STUDENT MODAL & MONTHLY CSV BATCH
+// --------------------------------------------------------------------------
+function toggleModal(show) {
+  const modal = document.getElementById("adminModal");
+  if (!modal) return;
+  if (show) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  } else {
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+}
+
+function openAddModal() {
+  editingRoll = null;
+  document.getElementById("modalTitle").textContent = "Add Single Student Record";
+  document.getElementById("formRollNumber").readOnly = false;
+  document.getElementById("formRollNumber").value = "";
+  document.getElementById("formStudentName").value = "";
+  document.getElementById("formAcademicYear").value = currentYearFilter !== "All" ? currentYearFilter : "4th Year";
+  document.getElementById("formWorkingDays").value = 120;
+  document.getElementById("formPresentDays").value = 108;
+  toggleModal(true);
+}
+
+async function editStudent(rollNumber) {
+  if (!window.AttendanceDB) return;
+  const s = await window.AttendanceDB.getStudentByRoll(rollNumber);
+  if (!s) return;
+
+  editingRoll = rollNumber;
+  document.getElementById("modalTitle").textContent = `Edit Student: ${rollNumber}`;
+  document.getElementById("formRollNumber").value = s.rollNumber;
+  document.getElementById("formRollNumber").readOnly = true;
+  document.getElementById("formStudentName").value = s.studentName;
+  document.getElementById("formAcademicYear").value = s.academicYear || window.AttendanceDB.inferAcademicYear(s.rollNumber);
+  document.getElementById("formWorkingDays").value = s.workingDays;
+  document.getElementById("formPresentDays").value = s.presentDays;
+  toggleModal(true);
+}
+
+async function deleteStudent(rollNumber) {
+  if (!confirm(`Are you sure you want to delete attendance record for ${rollNumber}?`)) return;
+  if (window.AttendanceDB) {
+    await window.AttendanceDB.deleteStudent(rollNumber);
+    loadRosterTable();
+  }
+}
+
+function downloadSampleCSV() {
+  const sampleText = `RollNumber,StudentName,PresentDays\n23A81A04XX,Pradeep Kumar,22\n23A81A0412,Anitha Sharma,18\n23A81A0455,Rajesh Varma,12`;
+  const blob = new Blob([sampleText], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "GIITS_ECE_Monthly_Attendance_Template.csv";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+function loadSampleTemplateToTextarea() {
+  const sampleText = `RollNumber, StudentName, PresentDays\n23A81A04XX, Pradeep Kumar, 22\n23A81A0412, Anitha Sharma, 18\n23A81A0455, Rajesh Varma, 12`;
+  const textarea = document.getElementById("csvTextArea");
+  if (textarea) {
+    textarea.value = sampleText;
+    textarea.focus();
+    alert("Sample attendance template data loaded into Option B text area!");
+  }
+}
+
+function parseCSVContent(csvText, monthWorkingDays) {
+  const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
+  const parsedRecords = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const cols = lines[i].split(",").map(c => c.trim());
+    if (cols.length === 0) continue;
+
+    const firstColLower = cols[0].toLowerCase();
+    if (firstColLower.includes("roll") || firstColLower.includes("s.no") || firstColLower.includes("student")) {
+      continue;
+    }
+
+    const rollNumber = cols[0].toUpperCase();
+    let studentName = "Student";
+    let presentDays = 0;
+    let workingDays = monthWorkingDays;
+
+    if (cols.length >= 3) {
+      if (isNaN(cols[1])) {
+        studentName = cols[1];
+        presentDays = parseInt(cols[2]) || 0;
+      } else {
+        workingDays = parseInt(cols[1]) || monthWorkingDays;
+        presentDays = parseInt(cols[2]) || 0;
+      }
+    } else if (cols.length === 2) {
+      if (isNaN(cols[1])) {
+        studentName = cols[1];
+      } else {
+        presentDays = parseInt(cols[1]) || 0;
+      }
+    }
+
+    if (rollNumber) {
+      parsedRecords.push({
+        rollNumber,
+        studentName,
+        workingDays,
+        presentDays
+      });
+    }
+  }
+
+  return parsedRecords;
+}
+
+// --------------------------------------------------------------------------
 // INITIALIZATION
 // --------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", () => {
+  initParticularDateInput();
   loadSemesterSettingsUI();
   loadRosterTable();
 
