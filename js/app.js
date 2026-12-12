@@ -234,6 +234,8 @@ function renderStudentView(data, rollNumber) {
   }
 
   renderMonthlyBreakdown(data.monthlyHistory);
+  initStudentDateRangeDefaults();
+  updateStudentRangeStats();
 }
 
 const ACADEMIC_SEMESTER_ORDER = [
@@ -248,11 +250,6 @@ const ACADEMIC_SEMESTER_ORDER = [
 
 function parseMonthDate(monthStr) {
   if (!monthStr) return 0;
-  const idx = ACADEMIC_SEMESTER_ORDER.indexOf(monthStr.trim());
-  if (idx !== -1) return idx;
-
-  const timestamp = Date.parse(monthStr);
-  if (!isNaN(timestamp)) return timestamp;
 
   const monthMap = {
     jan: 0, january: 0, feb: 1, february: 1, mar: 2, march: 2,
@@ -285,11 +282,10 @@ function renderMonthlyBreakdown(history) {
     return;
   }
 
-  // Filter out any obsolete/pre-October 2026 months and sort strictly in semester chronological order:
-  // October 2026 -> November 2026 -> December 2026 -> January 2027 -> February 2027 -> March 2027 -> April 2027
+  // Sort all recorded months in chronological order
   const entries = Object.entries(history)
-    .filter(([month]) => ACADEMIC_SEMESTER_ORDER.includes(month.trim()))
-    .sort((a, b) => ACADEMIC_SEMESTER_ORDER.indexOf(a[0].trim()) - ACADEMIC_SEMESTER_ORDER.indexOf(b[0].trim()));
+    .filter(([, stats]) => stats && typeof stats === "object")
+    .sort((a, b) => parseMonthDate(a[0]) - parseMonthDate(b[0]));
 
   if (entries.length === 0) {
     container.innerHTML = "";
@@ -466,7 +462,113 @@ function printActiveStudentDailyLog() {
   }, 120);
 }
 
+// --------------------------------------------------------------------------
+// STUDENT CUSTOM DATE-TO-DATE ATTENDANCE RANGE & PRINT HANDLERS
+// --------------------------------------------------------------------------
+function initStudentDateRangeDefaults() {
+  const fromEl = document.getElementById("studentRangeFromDate");
+  const toEl = document.getElementById("studentRangeToDate");
+  if (!fromEl || !toEl) return;
+
+  if (!fromEl.value) {
+    fromEl.value = "2026-10-01"; // Semester start
+  }
+  if (!toEl.value) {
+    const today = new Date();
+    const yyyy = today.getFullYear();
+    const mm = String(today.getMonth() + 1).padStart(2, '0');
+    const dd = String(today.getDate()).padStart(2, '0');
+    toEl.value = `${yyyy}-${mm}-${dd}`;
+  }
+}
+
+function setStudentDateRangePreset(presetKey) {
+  const fromEl = document.getElementById("studentRangeFromDate");
+  const toEl = document.getElementById("studentRangeToDate");
+  if (!fromEl || !toEl) return;
+
+  const today = new Date();
+  const yyyy = today.getFullYear();
+  const mm = String(today.getMonth() + 1).padStart(2, '0');
+  const dd = String(today.getDate()).padStart(2, '0');
+  const todayStr = `${yyyy}-${mm}-${dd}`;
+
+  if (presetKey === "oct2026") {
+    fromEl.value = "2026-10-01";
+    toEl.value = "2026-10-31";
+  } else if (presetKey === "nov2026") {
+    fromEl.value = "2026-11-01";
+    toEl.value = "2026-11-30";
+  } else if (presetKey === "last30") {
+    const d30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const d30Y = d30.getFullYear();
+    const d30M = String(d30.getMonth() + 1).padStart(2, '0');
+    const d30D = String(d30.getDate()).padStart(2, '0');
+    fromEl.value = `${d30Y}-${d30M}-${d30D}`;
+    toEl.value = todayStr;
+  } else if (presetKey === "semester") {
+    fromEl.value = "2026-10-01";
+    toEl.value = todayStr;
+  }
+
+  updateStudentRangeStats();
+}
+
+function updateStudentRangeStats() {
+  if (!window.currentStudentData || !window.AttendanceDB) return;
+
+  initStudentDateRangeDefaults();
+
+  const fromDate = document.getElementById("studentRangeFromDate") ? document.getElementById("studentRangeFromDate").value : null;
+  const toDate = document.getElementById("studentRangeToDate") ? document.getElementById("studentRangeToDate").value : null;
+  if (!fromDate || !toDate) return;
+
+  const calc = window.AttendanceDB.calculateStudentDateRange(window.currentStudentData, fromDate, toDate);
+  if (!calc) return;
+
+  const workEl = document.getElementById("studentRangeWorking");
+  const presEl = document.getElementById("studentRangePresent");
+  const absEl = document.getElementById("studentRangeAbsent");
+  const rateEl = document.getElementById("studentRangeRate");
+
+  if (workEl) workEl.textContent = `${calc.totalWorkingDays}d`;
+  if (presEl) presEl.textContent = `${calc.presentDays}d`;
+  if (absEl) absEl.textContent = `${calc.absentDays}d`;
+  if (rateEl) {
+    rateEl.textContent = `${calc.percentage}%`;
+    if (calc.percentage >= 75) rateEl.className = "text-xs font-black text-emerald-600";
+    else if (calc.percentage >= 65) rateEl.className = "text-xs font-black text-amber-600";
+    else rateEl.className = "text-xs font-black text-rose-600";
+  }
+}
+
+function printStudentDateToDateReport() {
+  if (!window.currentStudentData) {
+    alert("Student record is still loading. Please wait a moment.");
+    return;
+  }
+
+  const fromDate = (document.getElementById("studentRangeFromDate") && document.getElementById("studentRangeFromDate").value) || "2026-10-01";
+  const toDate = (document.getElementById("studentRangeToDate") && document.getElementById("studentRangeToDate").value) || new Date().toISOString().split("T")[0];
+
+  const calc = window.AttendanceDB.calculateStudentDateRange(window.currentStudentData, fromDate, toDate);
+  if (window.AttendanceDB && window.AttendanceDB.printStudentDateRangeReport) {
+    window.AttendanceDB.printStudentDateRangeReport(
+      window.currentStudentData,
+      fromDate,
+      toDate,
+      calc.dailyRecords,
+      calc
+    );
+  }
+}
+
 document.addEventListener("DOMContentLoaded", async () => {
+  // Only initialize student lookup view on attendance.html (not admin.html)
+  if (!document.getElementById("studentCardContent") && !document.getElementById("notFoundBox")) {
+    return;
+  }
+
   const urlParams = new URLSearchParams(window.location.search);
   const rollParam = (urlParams.get("roll") || "").trim().toUpperCase();
 

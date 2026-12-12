@@ -266,13 +266,16 @@
         </div>
       </div>
 
-      <!-- SUB-NAVIGATION TABS: MODE A (PARTICULAR DATE) vs MODE B (BULK MULTI-DATE) -->
+      <!-- SUB-NAVIGATION TABS: MODE A (SINGLE DATE) vs MODE B (DATE-TO-DATE RANGE) vs MODE C (BULK MULTI-DATE) -->
       <div class="segmented-control">
         <button type="button" id="tabDailyParticularBtn" onclick="switchDailyUploadMode('particular')" class="segmented-tab active">
-          📅 Option 1: Particular Date Attendance
+          📅 Single Date Mark &amp; Print
+        </button>
+        <button type="button" id="tabDailyRangeBtn" onclick="switchDailyUploadMode('range')" class="segmented-tab">
+          🗓️ Date-to-Date Report &amp; Print
         </button>
         <button type="button" id="tabDailyBulkBtn" onclick="switchDailyUploadMode('bulk')" class="segmented-tab">
-          📂 Option 2: Bulk Multi-Date CSV Upload
+          📂 Bulk Multi-Date CSV Upload
         </button>
       </div>
 
@@ -281,7 +284,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">SELECT PARTICULAR DATE</label>
-            <input type="date" id="inputParticularDate" class="portal-input font-bold text-slate-800" required>
+            <input type="date" id="inputParticularDate" onchange="renderParticularDateClassRoster()" class="portal-input font-bold text-slate-800" required>
           </div>
           <div>
             <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">SELECT ACADEMIC YEAR</label>
@@ -366,6 +369,171 @@
         </div>
       </div>
 
+      <!-- MODE 2: PARTICULAR DATE TO DATE ATTENDANCE (REPORT & PRINT) -->
+      <div id="modeDailyRange" class="space-y-4 hidden">
+        <!-- FILTER CONTROLS GRID -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              FROM DATE (START)
+            </label>
+            <input type="date" id="inputRangeFromDate" onchange="onRangeFiltersChanged()" class="portal-input font-bold text-slate-800 text-xs py-2.5">
+          </div>
+
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+              TO DATE (END)
+            </label>
+            <input type="date" id="inputRangeToDate" onchange="onRangeFiltersChanged()" class="portal-input font-bold text-slate-800 text-xs py-2.5">
+          </div>
+
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">ACADEMIC YEAR</label>
+            <select id="selectRangeYear" onchange="onRangeYearChanged()" class="portal-input font-bold text-slate-800 text-xs py-2.5">
+              <option value="All Years">All Years</option>
+              <option value="1st Year">1st Year (I B.Tech ECE)</option>
+              <option value="2nd Year">2nd Year (II B.Tech ECE)</option>
+              <option value="3rd Year">3rd Year (III B.Tech ECE)</option>
+              <option value="4th Year" selected>4th Year (IV B.Tech ECE)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider mb-1.5">STUDENT FILTER</label>
+            <select id="selectRangeStudent" onchange="onRangeFiltersChanged()" class="portal-input font-bold text-slate-800 text-xs py-2.5">
+              <option value="ALL">All Students in Selected Year</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- QUICK PRESETS BAR -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="text-[10px] font-black text-slate-500 uppercase tracking-wider mr-1">QUICK PRESETS:</span>
+            <button type="button" onclick="applyRangePreset('oct2026')" class="px-2.5 py-1 text-[11px] font-bold bg-white text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 shadow-2xs transition">
+              October 2026
+            </button>
+            <button type="button" onclick="applyRangePreset('nov2026')" class="px-2.5 py-1 text-[11px] font-bold bg-white text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 shadow-2xs transition">
+              November 2026
+            </button>
+            <button type="button" onclick="applyRangePreset('dec2026')" class="px-2.5 py-1 text-[11px] font-bold bg-white text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 shadow-2xs transition">
+              December 2026
+            </button>
+            <button type="button" onclick="applyRangePreset('last30')" class="px-2.5 py-1 text-[11px] font-bold bg-white text-slate-700 hover:bg-slate-100 rounded-lg border border-slate-200 shadow-2xs transition">
+              Last 30 Days
+            </button>
+            <button type="button" onclick="applyRangePreset('semester')" class="px-2.5 py-1 text-[11px] font-bold bg-white text-blue-700 hover:bg-blue-50 rounded-lg border border-blue-200 shadow-2xs transition">
+              Full Semester to Date
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="exportDateRangeCSV()" class="px-2.5 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-300 transition flex items-center gap-1">
+              <svg class="w-3.5 h-3.5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+              <span>Export CSV</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ACTION BUTTONS: PREVIEW & PRINT -->
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <button type="button" onclick="calculateAndRenderDateRangeReport()" class="flex-1 portal-btn-primary py-3 text-sm flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            <span>Preview Date Range Attendance</span>
+          </button>
+          <button type="button" onclick="printDateRangeReportUI()" class="px-5 py-3 text-sm font-extrabold bg-[#0b192e] text-white rounded-xl shadow hover:bg-slate-900 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+            <span>🖨️ Print Date to Date Statement</span>
+          </button>
+        </div>
+
+        <!-- KPI SUMMARY BAR -->
+        <div id="rangeKpiBar" class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+          <div class="p-3 bg-white rounded-xl border border-slate-200 text-center shadow-2xs">
+            <span class="block text-[9px] font-black text-slate-400 uppercase tracking-wider">STUDENTS</span>
+            <span id="rangeKpiStudents" class="text-base font-black text-[#0b192e]">0</span>
+          </div>
+          <div class="p-3 bg-white rounded-xl border border-slate-200 text-center shadow-2xs">
+            <span class="block text-[9px] font-black text-slate-400 uppercase tracking-wider">WORKING DAYS</span>
+            <span id="rangeKpiWorking" class="text-base font-black text-[#0b192e]">0</span>
+          </div>
+          <div class="p-3 bg-white rounded-xl border border-slate-200 text-center shadow-2xs">
+            <span class="block text-[9px] font-black text-slate-400 uppercase tracking-wider">CLASS AVG %</span>
+            <span id="rangeKpiAvg" class="text-base font-black text-blue-700">0%</span>
+          </div>
+          <div class="p-3 bg-emerald-50/80 rounded-xl border border-emerald-200 text-center shadow-2xs">
+            <span class="block text-[9px] font-black text-emerald-700 uppercase tracking-wider">ELIGIBLE (≥75%)</span>
+            <span id="rangeKpiEligible" class="text-base font-black text-emerald-800">0</span>
+          </div>
+          <div class="p-3 bg-rose-50/80 rounded-xl border border-rose-200 text-center shadow-2xs col-span-2 sm:col-span-1">
+            <span class="block text-[9px] font-black text-rose-700 uppercase tracking-wider">SHORTAGE (&lt;65%)</span>
+            <span id="rangeKpiShortage" class="text-base font-black text-rose-800">0</span>
+          </div>
+        </div>
+
+        <!-- RESULTS TABLE / DETAILS CONTAINER -->
+        <div class="border border-slate-200 rounded-2xl bg-white overflow-hidden shadow-xs">
+          <div class="flex items-center justify-between p-3 border-b border-slate-100 bg-slate-50">
+            <span id="rangeResultsHeader" class="text-xs font-black text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
+              <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+              Date Range Attendance Breakdown
+            </span>
+            <span id="rangeResultsSubtitle" class="text-[11px] font-bold text-slate-500">
+              Select date range and click Preview or Print
+            </span>
+          </div>
+
+          <div class="overflow-x-auto max-h-80 overflow-y-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-wider z-10">
+                <tr>
+                  <th class="py-2.5 px-3 text-center">#</th>
+                  <th class="py-2.5 px-3">Roll Number</th>
+                  <th class="py-2.5 px-3">Student Name</th>
+                  <th class="py-2.5 px-3 text-center">Year</th>
+                  <th class="py-2.5 px-3 text-center">Working Days</th>
+                  <th class="py-2.5 px-3 text-center">Present</th>
+                  <th class="py-2.5 px-3 text-center">Absent</th>
+                  <th class="py-2.5 px-3 text-center">Range %</th>
+                  <th class="py-2.5 px-3 text-center">Status</th>
+                  <th class="py-2.5 px-3 text-center">Action</th>
+                </tr>
+              </thead>
+              <tbody id="rangeReportTableBody">
+                <tr>
+                  <td colspan="10" class="py-8 text-center text-xs text-slate-400 font-medium">
+                    Please click "Preview Date Range Attendance" to calculate and display records.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- SINGLE STUDENT EXPANDED DAY LOG (WHEN 1 STUDENT IS SELECTED) -->
+        <div id="rangeSingleStudentLogWrap" class="border border-slate-200 rounded-2xl bg-white p-4 space-y-3 hidden">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+            <div>
+              <span id="rangeSingleLogTitle" class="text-xs font-black text-[#0b192e] uppercase tracking-wider block">
+                Single Student Day-to-Day Log
+              </span>
+              <span id="rangeSingleLogSubtitle" class="text-[11px] text-slate-500 font-medium">
+                Day-by-day attendance for selected interval
+              </span>
+            </div>
+            <button type="button" onclick="printActiveSingleRangeStudent()" class="px-3 py-1.5 bg-blue-50 text-blue-800 hover:bg-blue-100 border border-blue-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+              <span>Print Student Log</span>
+            </button>
+          </div>
+          <div id="rangeSingleDaysGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 max-h-56 overflow-y-auto pr-1">
+            <!-- Dynamically populated day cards -->
+          </div>
+        </div>
+      </div>
+
       <!-- MODE 2: BULK MULTI-DATE CSV UPLOAD -->
       <div id="modeDailyBulk" class="space-y-4 hidden">
         <div class="p-4 rounded-2xl bg-slate-900 text-white space-y-3">
@@ -438,6 +606,10 @@
             <svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
             <span>Purge Old Months</span>
           </button>
+          <button onclick="openBulkDeleteModal()" class="w-full sm:w-auto px-3.5 py-2.5 bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center justify-center gap-1.5" title="Delete multiple students by roll numbers or academic year">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            <span>Multi-Delete</span>
+          </button>
           <button onclick="openBulkStudentModal()" class="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center justify-center gap-1.5">
             <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"/></svg>
             <span>Bulk Add Students</span>
@@ -469,11 +641,34 @@
         </button>
       </div>
 
+      <!-- MULTI-SELECT BULK DELETE ACTION BAR -->
+      <div id="bulkDeleteActionBar" class="hidden flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-rose-50 border border-rose-200">
+        <div class="flex items-center gap-2 text-xs font-extrabold text-rose-900">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-600 text-white text-[11px] font-black" id="selectedStudentsBadge">0</span>
+          <span><span id="selectedStudentsCountText">0</span> student(s) selected</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" onclick="toggleSelectAllVisibleStudents(true)" class="px-3 py-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl transition">
+            Select All Visible
+          </button>
+          <button type="button" onclick="clearStudentSelection()" class="px-3 py-1.5 text-[11px] font-bold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl transition">
+            Clear Selection
+          </button>
+          <button type="button" onclick="deleteSelectedStudents()" class="px-3.5 py-1.5 text-[11px] font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            <span>Delete Selected (<span id="selectedStudentsBtnCount">0</span>)</span>
+          </button>
+        </div>
+      </div>
+
       <!-- TABLE CONTAINER -->
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="bg-slate-50 border-b border-slate-200 text-[10px] font-black text-slate-500 uppercase tracking-wider">
+              <th class="py-3 px-3 text-center w-10">
+                <input type="checkbox" id="selectAllStudentsCheckbox" onchange="toggleSelectAllVisibleStudents(this.checked)" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" title="Select / Deselect All Visible Students">
+              </th>
               <th class="py-3 px-3">Roll Number</th>
               <th class="py-3 px-3">Student Name</th>
               <th class="py-3 px-3 text-center">Academic Year</th>
@@ -699,6 +894,92 @@
           <span>Register Students in Bulk</span>
         </button>
       </div>
+    </div>
+  </div>
+
+  <!-- MULTI-STUDENT DELETE MODAL -->
+  <div id="bulkDeleteModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+    <div class="portal-card max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 flex-shrink-0">
+        <div>
+          <h3 class="font-extrabold text-[#0b192e] text-base flex items-center gap-2">
+            <svg class="w-5 h-5 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+            Multi-Student Delete
+          </h3>
+          <p class="text-xs text-slate-500 font-medium">Permanently remove multiple student records from Firebase and local cache.</p>
+        </div>
+        <button onclick="toggleBulkDeleteModal(false)" class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
+      </div>
+
+      <div class="space-y-4 overflow-y-auto pr-1 flex-grow">
+        <div class="p-3 rounded-2xl bg-rose-50/80 border border-rose-200 text-xs text-rose-900 font-medium">
+          Tip: You can also check multiple rows directly in the Student Roster table and click <strong>Delete Selected</strong>, or paste roll numbers below.
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="block text-xs font-black text-slate-600 uppercase tracking-wider">PASTE ROLL NUMBERS TO DELETE</label>
+            <button type="button" onclick="loadCheckedRollsIntoBulkDeleteModal()" class="text-[11px] font-bold text-blue-600 hover:underline">
+              Load Checked Students
+            </button>
+          </div>
+          <textarea id="bulkDeleteRollsTextArea" rows="5" class="portal-input font-mono text-xs uppercase" placeholder="Paste comma, space, or line-separated roll numbers&#10;e.g.&#10;23A81A0401, 23A81A0402&#10;23A81A0403"></textarea>
+        </div>
+
+        <div class="border-t border-slate-100 pt-3 space-y-2">
+          <label class="block text-xs font-black text-slate-600 uppercase tracking-wider">OR DELETE ENTIRE ACADEMIC YEAR</label>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <select id="bulkDeleteYearSelect" class="portal-input font-bold text-slate-800 text-xs py-2 flex-1">
+              <option value="">-- Select Academic Year to Clear --</option>
+              <option value="1st Year">1st Year (I B.Tech ECE)</option>
+              <option value="2nd Year">2nd Year (II B.Tech ECE)</option>
+              <option value="3rd Year">3rd Year (III B.Tech ECE)</option>
+              <option value="4th Year">4th Year (IV B.Tech ECE)</option>
+            </select>
+            <button type="button" onclick="submitBulkDeleteByYear()" class="px-4 py-2 text-xs font-black bg-rose-100 hover:bg-rose-200 text-rose-800 border border-rose-300 rounded-xl transition whitespace-nowrap">
+              Delete Entire Year
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 flex justify-end space-x-2 border-t border-slate-100 flex-shrink-0">
+        <button type="button" onclick="toggleBulkDeleteModal(false)" class="px-4 py-2 text-xs font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition">Cancel</button>
+        <button type="button" onclick="submitBulkDeleteByRolls()" class="px-4 py-2 text-xs font-black bg-rose-600 hover:bg-rose-700 text-white rounded-xl shadow transition flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+          <span>Delete Entered Roll Numbers</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- UPLOAD PROGRESS LOADER OVERLAY -->
+  <div id="adminUploadLoaderOverlay" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm hidden items-center justify-center p-4 z-[9999]" role="dialog" aria-modal="true" aria-labelledby="uploadLoaderTitle">
+    <div class="portal-card max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200 text-center">
+      <div class="relative w-14 h-14 mx-auto flex items-center justify-center">
+        <div class="absolute inset-0 rounded-full border-4 border-slate-200"></div>
+        <div class="absolute inset-0 rounded-full border-4 border-blue-600 border-t-transparent animate-spin"></div>
+        <svg class="w-6 h-6 text-[#0b192e]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+        </svg>
+      </div>
+
+      <div class="space-y-1">
+        <h3 id="uploadLoaderTitle" class="text-base font-black text-[#0b192e]">Uploading to Firebase...</h3>
+        <p id="uploadLoaderStatus" class="text-xs font-medium text-slate-600">Connecting to database and preparing records...</p>
+      </div>
+
+      <div class="space-y-1.5 text-left">
+        <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+          <div id="uploadLoaderBar" class="h-full bg-gradient-to-r from-blue-600 to-indigo-600 rounded-full transition-all duration-200" style="width: 12%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-bold text-slate-500">
+          <span id="uploadLoaderCount">Please wait...</span>
+          <span id="uploadLoaderPercent" class="font-mono text-[#0b192e]">0%</span>
+        </div>
+      </div>
+
+      <p class="text-[10px] text-slate-400 font-semibold">Please do not close or refresh this tab until upload completes.</p>
     </div>
   </div>
 

@@ -263,6 +263,47 @@ body {
     display: none !important;
   }
 
+  /* When printing through official report overlay, hide portal wrapper */
+  body.printing-report .portal-wrapper {
+    display: none !important;
+  }
+
+  /* Printable overlay document adjustments */
+  #printReportOverlay {
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #printReportOverlay .no-print {
+    display: none !important;
+  }
+
+  #printReportOverlay .print-document-content {
+    padding-top: 0 !important;
+    margin: 0 !important;
+    min-height: auto !important;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tfoot {
+    display: table-footer-group;
+  }
+
   /* Full-width page layout without mobile card boxing */
   .portal-wrapper {
     max-width: 100% !important;
